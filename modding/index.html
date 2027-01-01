@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contents | Living Fellows Modding Guide</title>
 <link rel="stylesheet" href="guide.css">
+<link rel="alternate" type="text/plain" href="ai-guide.txt" title="The whole API in one file, for an AI">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -16,11 +17,59 @@
 </nav></header>
 <div class="layout">
 <aside class="chapter-sidebar">
-<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1">
+<li><a href="01-introduction.html">Modding Living Fellows</a></li>
+<li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li>
+<li><a href="03-loading.html">When your code runs</a></li>
+</ol><h2>Build</h2><ol start="4">
+<li><a href="04-people.html">People in a story</a></li>
+<li><a href="05-talking.html">Lines, conversations and scenes</a></li>
+<li><a href="06-moving.html">Walking together</a></li>
+<li><a href="07-places.html">Places, clearing and protecting</a></li>
+<li><a href="08-items.html">Items and trades</a></li>
+<li><a href="09-camp-work.html">Camp work, downtime and orders</a></li>
+<li><a href="10-groups.html">Households and bandit camps</a></li>
+<li><a href="11-stories.html">Stories and the Notebook</a></li>
+<li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li>
+</ol><h2>Finish and share</h2><ol start="13">
+<li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li>
+<li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li>
+<li><a href="15-testing.html">Test your add-on</a></li>
+<li><a href="16-publishing.html">Publish and update</a></li>
+</ol><h2>Look it up</h2><ol start="17">
+<li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li>
+<li><a href="18-reference.html">Full API reference</a></li>
+<li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li>
+<li><a href="20-limits.html">API limits</a></li>
+<li><a href="21-read-more.html">Read more</a></li></ol></nav>
 </aside>
 <details class="chapter-menu">
 <summary>Chapters</summary>
-<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1">
+<li><a href="01-introduction.html">Modding Living Fellows</a></li>
+<li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li>
+<li><a href="03-loading.html">When your code runs</a></li>
+</ol><h2>Build</h2><ol start="4">
+<li><a href="04-people.html">People in a story</a></li>
+<li><a href="05-talking.html">Lines, conversations and scenes</a></li>
+<li><a href="06-moving.html">Walking together</a></li>
+<li><a href="07-places.html">Places, clearing and protecting</a></li>
+<li><a href="08-items.html">Items and trades</a></li>
+<li><a href="09-camp-work.html">Camp work, downtime and orders</a></li>
+<li><a href="10-groups.html">Households and bandit camps</a></li>
+<li><a href="11-stories.html">Stories and the Notebook</a></li>
+<li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li>
+</ol><h2>Finish and share</h2><ol start="13">
+<li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li>
+<li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li>
+<li><a href="15-testing.html">Test your add-on</a></li>
+<li><a href="16-publishing.html">Publish and update</a></li>
+</ol><h2>Look it up</h2><ol start="17">
+<li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li>
+<li><a href="18-reference.html">Full API reference</a></li>
+<li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li>
+<li><a href="20-limits.html">API limits</a></li>
+<li><a href="21-read-more.html">Read more</a></li></ol></nav>
 </details>
 <main id="main">
 <section class="hero"><div><h1 id="living-fellows-modding-guide">Living Fellows Modding Guide</h1>
@@ -29,18 +78,56 @@
 <a class="button quiet" href="01-introduction.html#play-example-1">Play Example 1</a></p></div>
 <figure><img src="example-1.jpg" width="660" height="500" alt="Kate sits on the bedroom floor beside Bob">
 <figcaption>Example 1 in the game</figcaption></figure></section>
+<section class="ai"><h2 id="using-an-ai">Using an AI to help you write it?</h2>
+<p>Give it <a href="ai-guide.txt">ai-guide.txt</a>: every call in the API and a whole add-on that works, in one file.
+This front page is only an index. An AI that reads nothing else makes up calls that don't exist.</p>
+<p class="actions"><button class="button" type="button" data-copy-file="ai-guide.txt" hidden>Copy it all</button>
+<a class="button quiet" href="ai-guide.txt" download>Download the file</a></p></section>
 <p>New to Lua? <a href="02-first-addon.html">Write Companion Log</a>. Then build <a href="11-stories.html#a-whole-small-story">a whole small story</a>: someone arrives, the player chooses and the ending lasts. For a bigger one, <a href="02-first-addon.html#inside-til-death-us-do-part">follow Example 1 through its code</a>. Ready to share it? See <a href="16-publishing.html#three-ids-three-jobs">which IDs you need and where to find them</a>. For help playing Living Fellows, see the <a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>. For modding Project Zomboid itself, see <a href="21-read-more.html">Read more</a>.</p>
 <h2 id="how-do-i">How do I...</h2>
-<div class="topics"><section class="topic"><h3 id="people">People</h3><ul><li><span>see when someone joins</span><a href="18-reference.html#lfeventson"><code>lf.events.on</code></a><small><a href="02-first-addon.html">First add-on</a></small></li><li><span>bring in a stranger</span><a href="18-reference.html#lfpeoplespawn"><code>lf.people.spawn</code></a><small><a href="04-people.html">People</a></small></li><li><span>find my stranger after a reload</span><a href="18-reference.html#lfpeoplefind"><code>lf.people.find</code></a><small><a href="04-people.html">People</a></small></li><li><span>see who is in the party</span><a href="18-reference.html#lfcompanionslist"><code>lf.companions.list</code></a><small><a href="02-first-addon.html">First add-on</a></small></li><li><span>read a companion&#x27;s current state</span><a href="18-reference.html#lfcompanionsget"><code>lf.companions.get</code></a><small><a href="04-people.html">People</a></small></li></ul></section>
-<section class="topic"><h3 id="talk">Talk</h3><ul><li><span>give a person one line to say</span><a href="18-reference.html#lfpeoplesay"><code>lf.people.say</code></a><small><a href="05-talking.html">Talking</a></small></li><li><span>give the player a choice</span><a href="18-reference.html#lfdialoguedefine"><code>lf.dialogue.define</code></a><small><a href="05-talking.html">Talking</a></small></li><li><span>add an action to a person&#x27;s menu</span><a href="18-reference.html#lfinteractionsdefine"><code>lf.interactions.define</code></a><small><a href="05-talking.html">Talking</a></small></li><li><span>start a conversation from my own menu</span><a href="18-reference.html#lfdialogueopen"><code>lf.dialogue.open</code></a><small><a href="05-talking.html">Talking</a></small></li><li><span>make two people talk</span><a href="18-reference.html#lfpeopleplayscene"><code>lf.people.playScene</code></a><small><a href="05-talking.html">Talking</a></small></li><li><span>see where a scene stopped</span><a href="18-reference.html#lfpeoplescenestatus"><code>lf.people.sceneStatus</code></a><small><a href="14-recovery.html">Recovery</a></small></li><li><span>let a companion remember something</span><a href="18-reference.html#lfcompanionsremember"><code>lf.companions.remember</code></a><small><a href="05-talking.html">Talking</a></small></li></ul></section>
-<section class="topic"><h3 id="moving">Moving</h3><ul><li><span>send a companion somewhere</span><a href="18-reference.html#lfcompanionsmoveto"><code>lf.companions.moveTo</code></a><small><a href="06-moving.html">Walking</a></small></li><li><span>help an injured companion move</span><a href="18-reference.html#lfpeoplerescuestatus"><code>lf.people.rescueStatus</code></a><small><a href="11-stories.html#offer-help-from-your-add-on">Offer help</a></small></li><li><span>give a stranger an escort</span><a href="18-reference.html#lfpeopleescort"><code>lf.people.escort</code></a><small><a href="06-moving.html">Walking</a></small></li><li><span>see how an escort ended</span><a href="18-reference.html#lfpeopleescortstatus"><code>lf.people.escortStatus</code></a><small><a href="06-moving.html">Walking</a></small></li></ul></section>
-<section class="topic"><h3 id="places">Places</h3><ul><li><span>give a spot a name in a line</span><a href="18-reference.html#lfplacesdescribe"><code>lf.places.describe</code></a><small><a href="07-places.html">Places</a></small></li><li><span>find a house</span><a href="18-reference.html#lfplacesfind"><code>lf.places.find</code></a><small><a href="07-places.html">Places</a></small></li><li><span>set out a place</span><a href="18-reference.html#lfplacesprepare"><code>lf.places.prepare</code></a><small><a href="07-places.html">Places</a></small></li><li><span>notice when the player enters a place</span><a href="18-reference.html#lfplaceswatch"><code>lf.places.watch</code></a><small><a href="07-places.html">Places</a></small></li><li><span>start counting time at home and away</span><a href="18-reference.html#lfplacestrackzone"><code>lf.places.trackZone</code></a><small><a href="07-places.html#how-long-has-the-player-been-away">Places</a></small></li><li><span>compare this trip with all trips</span><a href="18-reference.html#lfplaceszonestatus"><code>lf.places.zoneStatus</code></a><small><a href="02-first-addon.html#two-clocks-for-home">Example 1</a></small></li><li><span>forget a zone and its hours</span><a href="18-reference.html#lfplacesstopzone"><code>lf.places.stopZone</code></a><small><a href="07-places.html#how-long-has-the-player-been-away">Places</a></small></li><li><span>clear a small arrival area</span><a href="18-reference.html#lfplacesclear"><code>lf.places.clear</code></a><small><a href="07-places.html">Places</a></small></li><li><span>hold a house until someone gets there</span><a href="18-reference.html#lfplacesprotect"><code>lf.places.protect</code></a><small><a href="07-places.html">Places</a></small></li></ul></section>
-<section class="topic"><h3 id="items">Items</h3><ul><li><span>see what a companion can trade</span><a href="18-reference.html#lfinventorylist"><code>lf.inventory.list</code></a><small><a href="08-items.html">Trades</a></small></li><li><span>swap items with a companion</span><a href="18-reference.html#lfinventoryexchange"><code>lf.inventory.exchange</code></a><small><a href="08-items.html">Trades</a></small></li><li><span>check if an old trade went through</span><a href="18-reference.html#lfinventorystatus"><code>lf.inventory.status</code></a><small><a href="08-items.html">Trades</a></small></li><li><span>write a letter the player can pick up</span><a href="18-reference.html#lfnotesdefine"><code>lf.notes.define</code></a><small><a href="08-items.html#leave-a-note">Leave a note</a></small></li></ul></section>
-<section class="topic"><h3 id="camp-work">Camp work</h3><ul><li><span>give a camp a new job</span><a href="18-reference.html#lfjobsdefine"><code>lf.jobs.define</code></a><small><a href="09-camp-work.html">Camp work</a></small></li><li><span>give companions something to do in a quiet moment</span><a href="18-reference.html#lfdowntimedefine"><code>lf.downtime.define</code></a><small><a href="09-camp-work.html">Camp work</a></small></li><li><span>add an order to the menu</span><a href="18-reference.html#lfordersdefine"><code>lf.orders.define</code></a><small><a href="09-camp-work.html">Camp work</a></small></li></ul></section>
-<section class="topic"><h3 id="stories">Stories</h3><ul><li><span>put two people in a home</span><a href="18-reference.html#lfgroupsdefine"><code>lf.groups.define</code></a><small><a href="10-groups.html">Households</a></small></li><li><span>put a family in a house</span><a href="18-reference.html#lfgroupsplace"><code>lf.groups.place</code></a><small><a href="10-groups.html">Households</a></small></li><li><span>let a stranger make a demand</span><a href="18-reference.html#lfpeoplestandoff"><code>lf.people.standoff</code></a><small><a href="10-groups.html#give-a-warning-and-a-way-out">Households</a></small></li><li><span>give a player a job to follow in the Notebook</span><a href="18-reference.html#lfquestsset"><code>lf.quests.set</code></a><small><a href="11-stories.html">Notebook and stories</a></small></li><li><span>set a deadline in game hours</span><a href="18-reference.html#lftimersstart"><code>lf.timers.start</code></a><small><a href="11-stories.html#give-the-player-time">Story timers</a></small></li><li><span>offer a story in a new Solo game or require a particular house</span><a href="18-reference.html#lfscenariosdefine"><code>lf.scenarios.define</code></a><small><a href="11-stories.html#offer-a-choice-at-the-start">Notebook and stories</a></small></li></ul></section>
-<section class="topic"><h3 id="zombies">Zombies</h3><ul><li><span>have companions skip a marked zombie</span><a href="18-reference.html#lftargetsdefine"><code>lf.targets.define</code></a><small><a href="12-zombies.html">Zombies</a></small></li><li><span>recognize people from another mod</span><a href="18-reference.html#lfnpcsdefine"><code>lf.npcs.define</code></a><small><a href="12-zombies.html">Zombies</a></small></li></ul></section>
-<section class="topic"><h3 id="saving">Saving</h3><ul><li><span>wait until the save is ready</span><a href="18-reference.html#lfeventson"><code>lf.events.on</code></a><small><a href="03-loading.html">Loading</a></small></li><li><span>keep a choice across saves</span><a href="18-reference.html#lfsavedata"><code>lf.save.data</code></a><small><a href="13-saving.html">Saving</a></small></li></ul></section>
-<section class="topic"><h3 id="errors">Errors</h3><ul><li><span>see why a definition failed to load</span><a href="18-reference.html#lfdefinitionslist"><code>lf.definitions.list</code></a><small><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></small></li></ul></section></div>
+<div class="topics"><section class="topic"><h3 id="people">People</h3><ul><li><span>see when someone joins:</span> <a href="18-reference.html#lfeventson"><code>lf.events.on</code></a> <small>Chapter: <a href="02-first-addon.html">First add-on</a></small></li>
+<li><span>bring in a stranger:</span> <a href="18-reference.html#lfpeoplespawn"><code>lf.people.spawn</code></a> <small>Chapter: <a href="04-people.html">People</a></small></li>
+<li><span>find my stranger after a reload:</span> <a href="18-reference.html#lfpeoplefind"><code>lf.people.find</code></a> <small>Chapter: <a href="04-people.html">People</a></small></li>
+<li><span>see who is in the party:</span> <a href="18-reference.html#lfcompanionslist"><code>lf.companions.list</code></a> <small>Chapter: <a href="02-first-addon.html">First add-on</a></small></li>
+<li><span>read a companion&#x27;s current state:</span> <a href="18-reference.html#lfcompanionsget"><code>lf.companions.get</code></a> <small>Chapter: <a href="04-people.html">People</a></small></li></ul></section>
+<section class="topic"><h3 id="talk">Talk</h3><ul><li><span>give a person one line to say:</span> <a href="18-reference.html#lfpeoplesay"><code>lf.people.say</code></a> <small>Chapter: <a href="05-talking.html">Talking</a></small></li>
+<li><span>give the player a choice:</span> <a href="18-reference.html#lfdialoguedefine"><code>lf.dialogue.define</code></a> <small>Chapter: <a href="05-talking.html">Talking</a></small></li>
+<li><span>add an action to a person&#x27;s menu:</span> <a href="18-reference.html#lfinteractionsdefine"><code>lf.interactions.define</code></a> <small>Chapter: <a href="05-talking.html">Talking</a></small></li>
+<li><span>start a conversation from my own menu:</span> <a href="18-reference.html#lfdialogueopen"><code>lf.dialogue.open</code></a> <small>Chapter: <a href="05-talking.html">Talking</a></small></li>
+<li><span>make two people talk:</span> <a href="18-reference.html#lfpeopleplayscene"><code>lf.people.playScene</code></a> <small>Chapter: <a href="05-talking.html">Talking</a></small></li>
+<li><span>see where a scene stopped:</span> <a href="18-reference.html#lfpeoplescenestatus"><code>lf.people.sceneStatus</code></a> <small>Chapter: <a href="14-recovery.html">Recovery</a></small></li>
+<li><span>let a companion remember something:</span> <a href="18-reference.html#lfcompanionsremember"><code>lf.companions.remember</code></a> <small>Chapter: <a href="05-talking.html">Talking</a></small></li></ul></section>
+<section class="topic"><h3 id="moving">Moving</h3><ul><li><span>send a companion somewhere:</span> <a href="18-reference.html#lfcompanionsmoveto"><code>lf.companions.moveTo</code></a> <small>Chapter: <a href="06-moving.html">Walking</a></small></li>
+<li><span>help an injured companion move:</span> <a href="18-reference.html#lfpeoplerescuestatus"><code>lf.people.rescueStatus</code></a> <small>Chapter: <a href="11-stories.html#offer-help-from-your-add-on">Offer help</a></small></li>
+<li><span>give a stranger an escort:</span> <a href="18-reference.html#lfpeopleescort"><code>lf.people.escort</code></a> <small>Chapter: <a href="06-moving.html">Walking</a></small></li>
+<li><span>see how an escort ended:</span> <a href="18-reference.html#lfpeopleescortstatus"><code>lf.people.escortStatus</code></a> <small>Chapter: <a href="06-moving.html">Walking</a></small></li></ul></section>
+<section class="topic"><h3 id="places">Places</h3><ul><li><span>give a spot a name in a line:</span> <a href="18-reference.html#lfplacesdescribe"><code>lf.places.describe</code></a> <small>Chapter: <a href="07-places.html">Places</a></small></li>
+<li><span>find a house:</span> <a href="18-reference.html#lfplacesfind"><code>lf.places.find</code></a> <small>Chapter: <a href="07-places.html">Places</a></small></li>
+<li><span>set out a place:</span> <a href="18-reference.html#lfplacesprepare"><code>lf.places.prepare</code></a> <small>Chapter: <a href="07-places.html">Places</a></small></li>
+<li><span>notice when the player enters a place:</span> <a href="18-reference.html#lfplaceswatch"><code>lf.places.watch</code></a> <small>Chapter: <a href="07-places.html">Places</a></small></li>
+<li><span>start counting time at home and away:</span> <a href="18-reference.html#lfplacestrackzone"><code>lf.places.trackZone</code></a> <small>Chapter: <a href="07-places.html#how-long-has-the-player-been-away">Places</a></small></li>
+<li><span>compare this trip with all trips:</span> <a href="18-reference.html#lfplaceszonestatus"><code>lf.places.zoneStatus</code></a> <small>Chapter: <a href="02-first-addon.html#two-clocks-for-home">Example 1</a></small></li>
+<li><span>forget a zone and its hours:</span> <a href="18-reference.html#lfplacesstopzone"><code>lf.places.stopZone</code></a> <small>Chapter: <a href="07-places.html#how-long-has-the-player-been-away">Places</a></small></li>
+<li><span>clear a small arrival area:</span> <a href="18-reference.html#lfplacesclear"><code>lf.places.clear</code></a> <small>Chapter: <a href="07-places.html">Places</a></small></li>
+<li><span>hold a house until someone gets there:</span> <a href="18-reference.html#lfplacesprotect"><code>lf.places.protect</code></a> <small>Chapter: <a href="07-places.html">Places</a></small></li></ul></section>
+<section class="topic"><h3 id="items">Items</h3><ul><li><span>see what a companion can trade:</span> <a href="18-reference.html#lfinventorylist"><code>lf.inventory.list</code></a> <small>Chapter: <a href="08-items.html">Trades</a></small></li>
+<li><span>swap items with a companion:</span> <a href="18-reference.html#lfinventoryexchange"><code>lf.inventory.exchange</code></a> <small>Chapter: <a href="08-items.html">Trades</a></small></li>
+<li><span>check if an old trade went through:</span> <a href="18-reference.html#lfinventorystatus"><code>lf.inventory.status</code></a> <small>Chapter: <a href="08-items.html">Trades</a></small></li>
+<li><span>write a letter the player can pick up:</span> <a href="18-reference.html#lfnotesdefine"><code>lf.notes.define</code></a> <small>Chapter: <a href="08-items.html#leave-a-note">Leave a note</a></small></li></ul></section>
+<section class="topic"><h3 id="camp-work">Camp work</h3><ul><li><span>give a camp a new job:</span> <a href="18-reference.html#lfjobsdefine"><code>lf.jobs.define</code></a> <small>Chapter: <a href="09-camp-work.html">Camp work</a></small></li>
+<li><span>give companions something to do in a quiet moment:</span> <a href="18-reference.html#lfdowntimedefine"><code>lf.downtime.define</code></a> <small>Chapter: <a href="09-camp-work.html">Camp work</a></small></li>
+<li><span>add an order to the menu:</span> <a href="18-reference.html#lfordersdefine"><code>lf.orders.define</code></a> <small>Chapter: <a href="09-camp-work.html">Camp work</a></small></li></ul></section>
+<section class="topic"><h3 id="stories">Stories</h3><ul><li><span>put two people in a home:</span> <a href="18-reference.html#lfgroupsdefine"><code>lf.groups.define</code></a> <small>Chapter: <a href="10-groups.html">Households</a></small></li>
+<li><span>put a family in a house:</span> <a href="18-reference.html#lfgroupsplace"><code>lf.groups.place</code></a> <small>Chapter: <a href="10-groups.html">Households</a></small></li>
+<li><span>let a stranger make a demand:</span> <a href="18-reference.html#lfpeoplestandoff"><code>lf.people.standoff</code></a> <small>Chapter: <a href="10-groups.html#give-a-warning-and-a-way-out">Households</a></small></li>
+<li><span>give a player a job to follow in the Notebook:</span> <a href="18-reference.html#lfquestsset"><code>lf.quests.set</code></a> <small>Chapter: <a href="11-stories.html">Notebook and stories</a></small></li>
+<li><span>set a deadline in game hours:</span> <a href="18-reference.html#lftimersstart"><code>lf.timers.start</code></a> <small>Chapter: <a href="11-stories.html#give-the-player-time">Story timers</a></small></li>
+<li><span>offer a story in a new Solo game or require a particular house:</span> <a href="18-reference.html#lfscenariosdefine"><code>lf.scenarios.define</code></a> <small>Chapter: <a href="11-stories.html#offer-a-choice-at-the-start">Notebook and stories</a></small></li></ul></section>
+<section class="topic"><h3 id="zombies">Zombies</h3><ul><li><span>have companions skip a marked zombie:</span> <a href="18-reference.html#lftargetsdefine"><code>lf.targets.define</code></a> <small>Chapter: <a href="12-zombies.html">Zombies</a></small></li>
+<li><span>recognize people from another mod:</span> <a href="18-reference.html#lfnpcsdefine"><code>lf.npcs.define</code></a> <small>Chapter: <a href="12-zombies.html">Zombies</a></small></li></ul></section>
+<section class="topic"><h3 id="saving">Saving</h3><ul><li><span>wait until the save is ready:</span> <a href="18-reference.html#lfeventson"><code>lf.events.on</code></a> <small>Chapter: <a href="03-loading.html">Loading</a></small></li>
+<li><span>keep a choice across saves:</span> <a href="18-reference.html#lfsavedata"><code>lf.save.data</code></a> <small>Chapter: <a href="13-saving.html">Saving</a></small></li></ul></section>
+<section class="topic"><h3 id="errors">Errors</h3><ul><li><span>see why a definition failed to load:</span> <a href="18-reference.html#lfdefinitionslist"><code>lf.definitions.list</code></a> <small>Chapter: <a href="19-troubleshooting.html">When it doesn&#x27;t work</a></small></li></ul></section></div>
 
 </main>
 </div>

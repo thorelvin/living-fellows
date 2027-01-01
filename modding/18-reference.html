@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Full API reference | Living Fellows Modding Guide</title>
 <link rel="stylesheet" href="guide.css">
+<link rel="alternate" type="text/plain" href="ai-guide.txt" title="The whole API in one file, for an AI">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -16,11 +17,59 @@
 </nav></header>
 <div class="layout">
 <aside class="chapter-sidebar">
-<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html" aria-current="page">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1">
+<li><a href="01-introduction.html">Modding Living Fellows</a></li>
+<li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li>
+<li><a href="03-loading.html">When your code runs</a></li>
+</ol><h2>Build</h2><ol start="4">
+<li><a href="04-people.html">People in a story</a></li>
+<li><a href="05-talking.html">Lines, conversations and scenes</a></li>
+<li><a href="06-moving.html">Walking together</a></li>
+<li><a href="07-places.html">Places, clearing and protecting</a></li>
+<li><a href="08-items.html">Items and trades</a></li>
+<li><a href="09-camp-work.html">Camp work, downtime and orders</a></li>
+<li><a href="10-groups.html">Households and bandit camps</a></li>
+<li><a href="11-stories.html">Stories and the Notebook</a></li>
+<li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li>
+</ol><h2>Finish and share</h2><ol start="13">
+<li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li>
+<li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li>
+<li><a href="15-testing.html">Test your add-on</a></li>
+<li><a href="16-publishing.html">Publish and update</a></li>
+</ol><h2>Look it up</h2><ol start="17">
+<li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li>
+<li><a href="18-reference.html" aria-current="page">Full API reference</a></li>
+<li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li>
+<li><a href="20-limits.html">API limits</a></li>
+<li><a href="21-read-more.html">Read more</a></li></ol></nav>
 </aside>
 <details class="chapter-menu">
 <summary>Chapters</summary>
-<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html" aria-current="page">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1">
+<li><a href="01-introduction.html">Modding Living Fellows</a></li>
+<li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li>
+<li><a href="03-loading.html">When your code runs</a></li>
+</ol><h2>Build</h2><ol start="4">
+<li><a href="04-people.html">People in a story</a></li>
+<li><a href="05-talking.html">Lines, conversations and scenes</a></li>
+<li><a href="06-moving.html">Walking together</a></li>
+<li><a href="07-places.html">Places, clearing and protecting</a></li>
+<li><a href="08-items.html">Items and trades</a></li>
+<li><a href="09-camp-work.html">Camp work, downtime and orders</a></li>
+<li><a href="10-groups.html">Households and bandit camps</a></li>
+<li><a href="11-stories.html">Stories and the Notebook</a></li>
+<li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li>
+</ol><h2>Finish and share</h2><ol start="13">
+<li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li>
+<li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li>
+<li><a href="15-testing.html">Test your add-on</a></li>
+<li><a href="16-publishing.html">Publish and update</a></li>
+</ol><h2>Look it up</h2><ol start="17">
+<li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li>
+<li><a href="18-reference.html" aria-current="page">Full API reference</a></li>
+<li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li>
+<li><a href="20-limits.html">API limits</a></li>
+<li><a href="21-read-more.html">Read more</a></li></ol></nav>
 </details>
 <main id="main">
 <h1 id="full-api-reference">Full API reference</h1>

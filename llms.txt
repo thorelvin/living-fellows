@@ -1,0 +1,9 @@
+# Living Fellows
+
+> A companion mod for Project Zomboid Build 42, with an add-on API for modders.
+
+To write an add-on, read the first file. It holds every call, record and event of the API and a whole add-on that works. Calls that aren't in it don't exist.
+
+- [The whole add-on API in one file](https://thorelvin.github.io/living-fellows/modding/ai-guide.txt)
+- [Modding guide for people](https://thorelvin.github.io/living-fellows/modding/)
+- [Field Guide for players](https://thorelvin.github.io/living-fellows/)
