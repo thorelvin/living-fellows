@@ -1569,6 +1569,18 @@ do
         "stairs", walk, current)
     check(walkAccepted == nil and walkStatus == "checking_stair_landing",
         "an ordinary walk still checks the stair landing: " .. tostring(walkStatus))
+    -- The route is made anew while the leader keeps walking. Someone already on
+    -- the steps goes on instead of stopping for another look each time.
+    local step, below = square(273, 0), square(274, 0)
+    step.HasStairs = function() return true end
+    walker.x, walker.square = 273.5, step
+    for replan = 1, 3 do
+        local stepAccepted, stepStatus = N._tacticalStepForTests(walker, { openedDoors = {} },
+            step, below, square(275, 0), "stairs", { action = "follow_formation", snapshot = {} },
+            current + replan * 100)
+        check(stepAccepted == true and stepStatus == "tactical_stair",
+            "nobody stops on the steps when the route changes: " .. tostring(stepStatus))
+    end
     SC.NavTraffic.reset()
     U.canSee, U.stop = oldCanSee, oldStop
 end

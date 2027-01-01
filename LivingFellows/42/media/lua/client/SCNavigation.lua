@@ -4015,7 +4015,11 @@ local function tacticalStep(actor, state, sourceSquare, nextSquare, afterSquare,
     end
     if stair then
         local key = "stair:" .. tostring(squareKey(nextSquare))
-        if not urgent and state.onStairSequence ~= true then
+        -- The look down the stairs comes before the first step. A new route
+        -- clears this state, so on the steps it would start over each time
+        -- the leader moves, and nobody would ever get down.
+        local onSteps = squareHasStairs(sourceSquare) or squareHasSlope(sourceSquare)
+        if not urgent and not onSteps and state.onStairSequence ~= true then
             state.stairObserveKey = key
             state.stairObserveUntil = now + (utility.config("navigationStairObserveMs"))
         end
