@@ -95,7 +95,7 @@ local request, why, where = lf.people.spawn {
 - `legWound` is a bleeding cut on the lower leg. It needs a bandage and heals by the game's own rules.
 - `limp` has nothing to do with the wound. It stays when the wound has healed.
 
-All three are on the person before `spawn.finished`. After a load they are back before `game.ready`.
+All three are on the person before `spawn.finished`. After a load they are on the person from the moment the person is back in the world. That is a little later than `game.ready`, or much later for someone far away. `lf.people.get(id)` has an `x` once they are there.
 
 Change the limp later with the person's ID:
 

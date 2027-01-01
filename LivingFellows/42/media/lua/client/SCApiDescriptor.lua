@@ -1991,7 +1991,7 @@ local Descriptor = {
         },
         PersonModData = {
             added = "1.1", fields = { ["<key>"] = "text up to 256 bytes, a finite number, true or false, or a small table of them" },
-            detail = "Up to 16 keys. A key starts with a letter or underscore, takes up to 64 letters, digits, dots, dashes or underscores, and can't start with LF_ or SC_. Only these keys are saved, with any later changes to them, also by other mods. They are on the person before spawn.finished, and again before game.ready after a load.",
+            detail = "Up to 16 keys. A key starts with a letter or underscore, takes up to 64 letters, digits, dots, dashes or underscores, and can't start with LF_ or SC_. Only these keys are saved, with any later changes to them, also by other mods. They are on the person before spawn.finished, and after a load from the moment the person is back in the world. That is later than game.ready: lf.people.get(id).x is set once they are there.",
         },
         BodySide = { added = "1.1", values = { "left", "right" } },
         PersonSpawnPoint = {
