@@ -262,7 +262,8 @@ function Navigation.rememberCrowdedSquare(state, blocker, square, now)
     if not companion and not utility.instanceOf(blocker, "IsoPlayer") then return false end
     blacklistSquare(state, square,
         companion and "companion_crowd" or "player_crowd", blocker, now,
-        "dynamic_square", "high", companion and 10000 or 30000)
+        "dynamic_square", "high", companion and not (SC.Registry and SC.Registry.blocksMovement
+            and SC.Registry.blocksMovement(blocker)) and 10000 or 30000)
     return true
 end
 
@@ -3590,6 +3591,8 @@ end
 local function hasRightOfWay(actor, intent, blocker)
     local ownPriority = SC.NavTraffic.priority(intent)
     local otherState = blocker and states[blocker] or nil
+    local owner = SC.NavTraffic.passageOwner(actor, states[actor], blocker, otherState, U().nowMs())
+    if owner then return owner == actor end
     local otherPriority = otherState and tonumber(otherState.trafficPriority) or 10
     if ownPriority ~= otherPriority then return ownPriority > otherPriority end
     return tostring(U().idOf(actor)) < tostring(U().idOf(blocker))
@@ -3647,6 +3650,8 @@ end
 -- the contested step. The recipient follows an ordinary Navigation route to
 -- it on its own decision tick, so doors, hazards and collision stay governed
 -- by the same pathing rules as every other move.
+Navigation._hasRightOfWayForTests = hasRightOfWay
+
 local function crowdClearanceSquare(blocker, requester, contested, snapshot, corridor)
     local utility = U()
     local source = utility.squareOf(blocker)
@@ -3704,7 +3709,18 @@ local function crowdClearanceSquare(blocker, requester, contested, snapshot, cor
         end
         return nil
     end
-    local best, bestScore
+    -- Stepping straight back leaves the blocker on the requester's next tiles,
+    -- and both stop again there. Such a tile is only used when nothing else is free.
+    local ahead, requesterState = {}, states[requester]
+    local route = requesterState and requesterState.path
+    if type(route) == "table" then
+        local first = tonumber(requesterState.pathIndex) or 1
+        for index = first, math.min(#route, first + 5) do
+            local key = squareKey(route[index])
+            if key then ahead[key] = true end
+        end
+    end
+    local best, bestScore, fallback, fallbackScore
     for _, offset in ipairs({
         { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
         { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 },
@@ -3723,6 +3739,7 @@ local function crowdClearanceSquare(blocker, requester, contested, snapshot, cor
             local middle = utility.gridSquare(sx + offset[1] / 2,
                 sy + offset[2] / 2, sz)
             connected = clearForYield(middle)
+                and not utility.sameSquare(middle, requester)
                 and not utility.edgeBlocked(source, middle)
                 and not utility.edgeBlocked(middle, square)
         end
@@ -3734,10 +3751,12 @@ local function crowdClearanceSquare(blocker, requester, contested, snapshot, cor
             local contestedClearance = tx and ((x - tx) * (x - tx) + (y - ty) * (y - ty)) or 0
             local score = requesterClearance * 4 + contestedClearance * 2
                 - (offset[1] * offset[1] + offset[2] * offset[2]) * 0.25
-            if bestScore == nil or score > bestScore then best, bestScore = square, score end
+            if ahead[squareKey(square)] then
+                if fallbackScore == nil or score > fallbackScore then fallback, fallbackScore = square, score end
+            elseif bestScore == nil or score > bestScore then best, bestScore = square, score end
         end
     end
-    return best
+    return best or fallback
 end
 Navigation._crowdClearanceSquareForRequest = crowdClearanceSquare
 
@@ -6572,7 +6591,9 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
         stuckDelay = math.min(stuckDelay,
             utility.config("navigationObstacleStuckMs"))
     end
-    if preview.dynamic == true then stuckDelay = math.min(stuckDelay, 750) end
+    -- Before the first step the preview looks at the far goal. Someone standing
+    -- there is no reason to give up on a door that is still being opened.
+    if preview.dynamic == true and state.lastAttemptTo then stuckDelay = math.min(stuckDelay, 750) end
     if preview.type == "stairs_or_slope" or telemetry.turningToObstacle == true
         or telemetry.pending == true then
         stuckDelay = math.max(stuckDelay,
@@ -6631,7 +6652,8 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
     -- clearing yieldSince here otherwise restarts the same wait indefinitely.
     -- The next request need not land within one frame of the deadline.
     if state.yieldBlocker and state.yieldSince and (state.yieldSquare or state.lastAttemptTo)
-        and utility.sameSquare(state.yieldBlocker, state.yieldSquare or state.lastAttemptTo) then
+        and (utility.sameSquare(state.yieldBlocker, state.yieldSquare or state.lastAttemptTo)
+            or SC.NavTraffic.waitingForYield(actor, now)) then
         return false, nil, nil
     end
     if state.nativeRecoveryDue ~= true

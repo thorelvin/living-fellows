@@ -2144,6 +2144,42 @@ local recovering = N._recoverFromStuckForTests(crowdedWalker, yieldState,
     square(3, 0), "walk", { action = "follow_formation" }, current)
 check(recovering == false and yieldState.yieldSince ~= nil,
     "generic recovery gives a known crowd blocker its detour deadline")
+do
+    -- Two people meet in a doorway. The one who was asked has left the tile,
+    -- but the one who asked is still waiting for them to get clear.
+    local T, other = SC.NavTraffic, actor()
+    other.x, other.y, other.square = 1.5, 1.5, square(1, 1)
+    local ownState = { yieldBlocker = other, yieldSince = current - 900, yieldSquare = crowdedTo,
+        lastAttemptTo = crowdedTo, lastProgressAt = current - 5000, path = { crowdedTo } }
+    local otherState = {}
+    local session = T.beginYield(crowdedWalker, other, ownState, otherState, square(1, 1),
+        crowdedTo, { action = "ordered_move" }, current, false)
+    check(session ~= nil, "the doorway fixture asks the other person to step aside")
+    N._recoverFromStuckForTests(crowdedWalker, ownState, square(3, 0), "walk",
+        { action = "ordered_move" }, current)
+    check(ownState.path ~= nil and (ownState.stuckAttempts or 0) == 0,
+        "waiting for someone who is stepping aside keeps the route")
+    check(T.resumeAfterYield(crowdedWalker, current) and not T.resumeAfterYield(crowdedWalker, current),
+        "one request excuses the waiting time once, so a real stall is still found")
+    T.cancelYield(crowdedWalker, "fixture_done")
+    check(not T.resumeAfterYield(crowdedWalker, current), "without a request no waiting time is excused")
+    N._recoverFromStuckForTests(crowdedWalker, ownState, square(3, 0), "walk",
+        { action = "ordered_move" }, current)
+    check(ownState.stuckAttempts == 1, "without a request the same stall starts recovery")
+end
+do
+    -- Someone stands at the far goal while the walker still opens the door.
+    local goal = square(3, 0)
+    goal.moving = { friendly }
+    local function stalled(attempt)
+        local own = { lastProgressAt = current - 1000, lastAttemptTo = attempt, path = { crowdedTo } }
+        N._recoverFromStuckForTests(crowdedWalker, own, goal, "walk", { action = "ordered_move" }, current)
+        return own.stuckAttempts or 0
+    end
+    check(stalled(nil) == 0, "a person at the far goal does not shorten the first step's patience")
+    check(stalled(goal) == 1, "a person on the attempted step still starts recovery early")
+    goal.moving = {}
+end
 U.gridSquare = oldGrid
 do
     local walker, tread, planarNext = actor(), square(0, 0), square(1, 0)

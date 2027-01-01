@@ -695,6 +695,13 @@ first.x = 1.5
 check(T.pollYield(first, SC_TEST_CLOCK, {}) == nil and session.endReason == "passed"
     and secondState.crowdMove == nil, "physical passage releases the recipient")
 session = beginSession()
+check(T.pollYield(first, SC_TEST_CLOCK + 3400, {}) == session, "someone asked to move gets time to react")
+check(T.pollYield(first, SC_TEST_CLOCK + 3600, {}) == nil and session.endReason == "ignored",
+    "someone who never takes a step is not waited for until the end")
+session = beginSession()
+second.x = 1.9
+check(T.pollYield(first, SC_TEST_CLOCK + 3600, {}) == session, "someone who is on their way is waited for")
+session = beginSession()
 first.data.SC_CommandSerial = 8
 check(T.pollYield(second, SC_TEST_CLOCK, {}) == nil and session.endReason == "owner_changed",
     "a player order ends the temporary clearance obligation")
@@ -726,6 +733,41 @@ check(held and heldReason == "holding_clearance_for_passage",
     "a resumed approach lends its existing owner token to the temporary clearance move")
 SC.ActionSupervisor = supervisor
 T.cancelYield(first, "fixture_done")
+
+-- Whoever holds a passage may ask the one waiting at its exit to step aside,
+-- whatever their names and errands are.
+do
+    local context, now = { squareKey = U.squareKey }, SC_TEST_CLOCK
+    for _, pair in ipairs({ { first, second }, { second, first } }) do
+        local holder, waiter = pair[1], pair[2]
+        local holding, waiting = N._stateForTests(holder), N._stateForTests(waiter)
+        check(T.reserveChoke(square(0, 0), square(1, 0), square(2, 0), holder, holding,
+            { action = "ordered_move" }, now, context), "the first one reserves the doorway")
+        local got, owner = T.reserveChoke(square(2, 0), square(1, 0), square(0, 0), waiter, waiting,
+            { action = "ordered_move" }, now, context)
+        check(not got and owner == holder, "the second one queues for the same doorway")
+        check(N._hasRightOfWayForTests(holder, { action = "ordered_move" }, waiter)
+            and not N._hasRightOfWayForTests(waiter, { action = "ordered_move" }, holder),
+            "the one in the doorway has right of way over the one waiting")
+        T.releaseChoke(waiting, waiter, context)
+        T.releaseChoke(holding, holder, context)
+    end
+end
+
+-- Stepping aside means leaving the other one's route when there is room.
+do
+    firstState.path = { square(4, 0), square(5, 0), square(6, 0), square(7, 0) }
+    firstState.pathIndex = 2
+    first.x, first.y, second.x, second.y = 4.5, 0.5, 5.5, 0.5
+    local aside = N._crowdClearanceSquareForRequest(second, first, square(5, 0), nil, false)
+    check(aside and aside.y ~= 0, "someone asked to move leaves the route instead of backing along it")
+    local free = U.isSquareFree
+    U.isSquareFree = function(tile) return tile ~= nil and tile.y == 0 end
+    local back = N._crowdClearanceSquareForRequest(second, first, square(5, 0), nil, false)
+    U.isSquareFree = free
+    check(back and back.y == 0 and back.x > 5, "in a narrow hallway backing up is still allowed")
+    firstState.path, firstState.pathIndex = nil, nil
+end
 
 -- A requester can end the passage before the recipient gets another turn.
 -- Revocation must reach the physical route, without stopping a newer owner.

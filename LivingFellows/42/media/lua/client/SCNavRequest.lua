@@ -734,7 +734,11 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
             state.forcedYieldFor = nil
         end
         local companionBlocker = utility.isCompanion(blocker)
-        local ownRightOfWay = companionBlocker and operations.hasRightOfWay(actor, requestIntent, blocker)
+        -- Asking someone with a broken leg to step aside is waiting for nothing.
+        local cannotMove = companionBlocker and SC.Registry and SC.Registry.blocksMovement
+            and SC.Registry.blocksMovement(blocker) == true
+        local ownRightOfWay = companionBlocker and not cannotMove
+            and operations.hasRightOfWay(actor, requestIntent, blocker)
         if ownRightOfWay and SC.NavTraffic.pollYield(actor, now, requestIntent.snapshot) then
             if not utility.stop(actor) then return false, "traffic_priority_stop_rejected" end
             return true, "waiting_for_companion_clearance"
@@ -804,7 +808,7 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
                 "lateral_yield", now, "dynamic_square", "high")
             return true, "yielding_personal_space"
         end
-        if waited >= (utility.config("navigationTrafficDeadlockMs"))
+        if waited >= (cannotMove and yieldAfter or utility.config("navigationTrafficDeadlockMs"))
             and SC.Navigation.rememberCrowdedSquare(state, blocker, nextSquare, now) then
             state.path, state.pathGoalSquare, state.pathSearch = nil, nil, nil
             state.pathIndex, state.nextRepathAt = 1, 0
@@ -815,6 +819,9 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
         return true, "holding_personal_space"
     end
     if trace then trace:mark("nav.prepare_motion") end
+    -- Time spent waiting for someone to step aside is not a stalled walk.
+    -- Counting it dropped the route the moment the way was clear.
+    if state.yieldBlocker and SC.NavTraffic.resumeAfterYield(actor, now) then state.lastProgressAt = now end
     SC.NavTraffic.pollYield(actor, now, requestIntent.snapshot)
     if SC.role("crowdYield") and type(SC.role("crowdYield").crowdYieldClear) == "function" then
         pcall(SC.role("crowdYield").crowdYieldClear, actor, now)

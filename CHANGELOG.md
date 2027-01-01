@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.524 - After you
+
+Bridge protocol 42.22-isocompanion-45.
+
+- Companions get past each other in doorways about twice as fast. Two who met in a doorway could stand face to face for 15 to 25 seconds. The one in the doorway now goes first, and the one waiting steps out of their way instead of backing along it.
+- Fix: a companion who had waited for someone to step aside forgot their route the moment the way was clear, and stood still while they planned it again.
+- Nobody asks someone with a broken leg to step aside any more. They look for another way after about a second. When somebody who was asked does not move, they stop waiting sooner.
+- Fix: on a long detour around someone who cannot walk, a companion could forget the blocked doorway and turn back to it.
+
 ## 0.27.523 - One aim is one offence
 
 Bridge protocol 42.22-isocompanion-45.

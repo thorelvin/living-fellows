@@ -1078,6 +1078,29 @@ do
         N.cancel(worker,"finished")
         N.cancel(blocker,"finished")
     end
+    -- Someone with a broken leg sits in the passage. Nobody asks them to move,
+    -- and the detour starts after the short wait.
+    do
+        N._crowdClearanceSquareForRequest=originalClearance
+        local registry=SC.Registry
+        worker,blocker=actor("sc-leg-worker",3,3),actor("sc-leg-patient",4,3)
+        N._stateForTests(blocker).trafficPriority=1
+        SC.Registry=setmetatable({blocksMovement=function(a) return a==blocker end},{__index=registry})
+        for j=1,16 do
+            request()
+            if N.peek(worker).yieldBlocker==blocker then break end
+            current=current+10
+        end
+        current=assert(N.peek(worker).yieldSince)+(SC.Config.get("navigationCrowdRequestMs"))+100
+        accepted,why=request()
+        check(why=="rerouting_around_crowd" and not SC.NavTraffic.pollYield(worker,current,{}),
+            "someone who cannot walk is walked around, not asked: "..tostring(why))
+        local entry=N.peek(worker).blockedSquares[U.squareKey(contested)]
+        check(entry and entry.expires-current>=30000,"their spot is remembered for the whole detour")
+        SC.Registry=registry
+        N.cancel(worker,"finished")
+        N.cancel(blocker,"finished")
+    end
     N._crowdClearanceSquareForRequest=originalClearance
     U.gridSquare,U.isSquareFree,U.movingBlocker=savedGrid,savedFree,savedBlocker
     U.isCompanion,SC.Topology.classifyEdge,SC.BaseLife=savedCompanion,savedTopology,savedBase

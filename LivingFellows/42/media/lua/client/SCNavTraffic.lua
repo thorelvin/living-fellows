@@ -681,10 +681,33 @@ function Traffic.pollYield(actor, now, snapshot)
             and ((rx - session.fromX) * dx + (ry - session.fromY) * dy) / length >= length + 0.25
         local arrived = utility.sameSquare(session.requester, session.contested)
         if session.clearanceReached and (passed or arrived)
-            and utility.distanceSq(session.requester, session.blocker) >= 1 then reason = "passed" end
+            and utility.distanceSq(session.requester, session.blocker) >= 1 then reason = "passed"
+        elseif not session.clearanceReached and now - session.startedAt >= 3500 then
+            -- Busy, asleep or wedged in: they have not taken one step since they
+            -- were asked. Stop waiting, so the requester can look for another way.
+            local bx, by = utility.position(session.blocker)
+            if bx and session.blockerX and not session.blockerMoved then
+                local mx, my = bx - session.blockerX, by - session.blockerY
+                session.blockerMoved = mx * mx + my * my >= 0.04
+                if not session.blockerMoved then reason = "ignored" end
+            end
+        end
     end
     if reason then endYield(session, reason) return nil, reason end
     return session
+end
+
+function Traffic.waitingForYield(actor, now)
+    local session = yieldSessions[actor]
+    return session ~= nil and now < session.expiresAt
+end
+
+-- True once for each request to step aside, when the way first opens.
+function Traffic.resumeAfterYield(actor, now)
+    local session = yieldSessions[actor]
+    if not session or session.resumed or now >= session.expiresAt then return false end
+    session.resumed = true
+    return true
 end
 
 function Traffic.beginYield(requester, blocker, requesterState, blockerState, clearance,
@@ -702,12 +725,14 @@ function Traffic.beginYield(requester, blocker, requesterState, blockerState, cl
     local fromX, fromY = utility.position(requester)
     local toX, toY = utility.position(contested)
     if fromX == nil or toX == nil or clearance == nil then return nil, false end
+    local blockerX, blockerY = utility.position(blocker)
     local session = {
         requester = requester, blocker = blocker, requesterState = requesterState,
         blockerState = blockerState, clearance = clearance, contested = contested,
         requesterSerial = commandSerial(requester), blockerSerial = commandSerial(blocker),
         targetSignature = requesterState.routeTargetSignature,
         fromX = fromX, fromY = fromY, toX = toX + 0.5, toY = toY + 0.5,
+        blockerX = blockerX, blockerY = blockerY,
         startedAt = now, expiresAt = now + (corridor and 12000 or 6000),
         blockerToken = blockerState.lastApproachRequest and blockerState.lastApproachRequest.intent
             and blockerState.lastApproachRequest.intent.supervisorToken,
@@ -746,6 +771,18 @@ function Traffic.ownsChoke(state, actor, now)
         if not entry or entry.actor ~= actor or entry.expires <= now then return false end
     end
     return true
+end
+
+-- The one who holds a passage has to come out of it before a waiter can use
+-- it, whatever their errands are. Without this a waiter standing at the exit
+-- kept right of way by ID, and both stood still until the reservation ran out.
+function Traffic.passageOwner(actor, state, blocker, blockerState, now)
+    local function holds(one, oneState)
+        return oneState and type(oneState.chokeReservationKeys) == "table"
+            and #oneState.chokeReservationKeys > 0 and Traffic.ownsChoke(oneState, one, now)
+    end
+    if blockerState and blockerState.chokeQueueOwner == actor and holds(actor, state) then return actor end
+    if state and state.chokeQueueOwner == blocker and holds(blocker, blockerState) then return blocker end
 end
 
 function Traffic.extendChoke(state, actor, untilAt)
