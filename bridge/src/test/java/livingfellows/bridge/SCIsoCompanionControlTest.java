@@ -3000,6 +3000,17 @@ public final class SCIsoCompanionControlTest {
                         && !infectedCompanion.setCompanionInfectionGait(1.0f)
                         && infectedCompanion.setCompanionInfectionGait(0.0f),
                 "invalid gait values were accepted or a healed gait could not clear");
+        require(infectedCompanion.setCompanionLimp(-0.6f)
+                        && infectedCompanion.getFootInjurySpeedModifier() == -0.6f,
+                "a healthy right leg did not take the add-on's limp");
+        infectedCompanion.updateMovementRates();
+        require(((Number) variableFloat.invoke(actor, "WalkInjury", 0.0f)).floatValue() == -0.6f,
+                "an add-on's limp did not reach the walk animation");
+        require(!infectedCompanion.setCompanionLimp(Float.NaN)
+                        && !infectedCompanion.setCompanionLimp(-1.0f)
+                        && infectedCompanion.setCompanionLimp(0.0f)
+                        && infectedCompanion.getFootInjurySpeedModifier() == 0.0f,
+                "an invalid limp was accepted or a limp could not be taken off");
 
         require(SCNativeCompanion.doorIsSoleObstruction(false, true),
                 "a step clear of everything but a door was not held");

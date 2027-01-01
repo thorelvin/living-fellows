@@ -1341,6 +1341,7 @@ local function finalizeSpawn(actor, profile, provider)
         personLeaving = profile.personLeaving,
         personGreeting = profile.personGreeting,
         personRefusal = profile.personRefusal,
+        addonBody = profile.addonBody,
         nickname = profile.nickname,
         nicknameMeta = profile.nicknameMeta,
         speechColorKey = profile.speechColorKey,

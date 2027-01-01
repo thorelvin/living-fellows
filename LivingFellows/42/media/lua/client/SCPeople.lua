@@ -14,7 +14,8 @@ local fates = { died = true, left = true }
 local methods = { appear = true, walk_in = true, radio = true }
 local requestFields = { owner = true, how = true, recruited = true, at = true, key = true,
     identity = true, appearance = true, health = true, needs = true, skills = true, kit = true, weapon = true,
-    stayGameHours = true, canRecruit = true, greeting = true, refusal = true, relationship = true, clear = true }
+    stayGameHours = true, canRecruit = true, greeting = true, refusal = true, relationship = true, clear = true,
+    modData = true, legWound = true, limp = true }
 local reasons = {
     spawn_invalid = true, spawn_limit_reached = true, companion_limit_reached = true,
     square_unavailable = true, square_unsafe = true, bridge_unavailable = true,
@@ -452,6 +453,7 @@ local function launch(handle, id, spec, square)
             local applied, why = initialize(actor, input)
             if applied ~= true then return false, why end
         end
+        if spec.body and not SC.AddonBody.arrive(actor, input, spec.body) then return refuse("spawn_interrupted") end
         if strangers then return strangers.initialize(input, options) end
         return true
     end
@@ -627,8 +629,8 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
             return nil, "spawn_limit_reached"
         end
     end
-    -- Only SCScenarios supplies this internal argument. Public requests
-    -- never accept a fracture, including requests for recruited companions.
+    -- Only SCScenarios supplies this internal argument. A public request asks
+    -- for a broken leg with legWound instead, checked by SCAddonBody below.
     if fracture ~= nil and (public or noteOwner ~= request.owner or not key or not request.recruited
         or request.how ~= "appear" or (fracture ~= "left" and fracture ~= "right")) then
         return nil, "spawn_invalid", "fracture"
@@ -639,6 +641,12 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
         and noteOwner == request.owner
     local setup, reason, path = SC.PeopleSetup.validate(request, noteOwner, starting)
     if not setup then return nil, reason, path end
+    local body = false
+    if SC.AddonBody then
+        body, path = SC.AddonBody.validate(request)
+        if body == nil then return nil, "spawn_invalid", path end
+        if body and body.legWound and body.legWound.kind == "broken" then fracture = body.legWound.leg end
+    end
     local clear = request.clear
     if clear ~= nil and not (SC.PlaceClearing and SC.PlaceClearing.validRadius(clear)) then
         return nil, "spawn_invalid", "clear"
@@ -647,6 +655,7 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
     local guarded = public == true and not request.recruited and type(options) == "table" and options.canRecruit ~= nil
     local spec = { owner = request.owner, how = request.how, recruited = request.recruited, key = request.key,
         at = at, setup = setup, options = options, strangers = strangers, onFinish = onFinish, fracture = fracture,
+        body = body,
         bed = starting and fracture and bed or nil }
     if clear ~= nil then
         -- Best effort: the arrival waits for the clear, then the usual checks decide.

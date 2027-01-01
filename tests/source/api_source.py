@@ -19,7 +19,8 @@ API_NUMBER = re.compile(r"""(?ix)
 RETIRED_LINK = re.compile(r"#what-each-api-version-added|#api-\d{2,}\b|Present on handles declaring|Available since API", re.I)
 
 
-def check_author_versions(project, version):
+def check_author_versions(project, versions):
+    """An example may register for any published version: older ones keep working."""
     for folder in ("docs/api", "docs/modding-guide", "addons"):
         for path in sorted((project / folder).rglob("*")):
             if not path.is_file() or path.suffix.lower() not in {".md", ".lua", ".info", ".txt", ".json"}:
@@ -29,11 +30,11 @@ def check_author_versions(project, version):
                 raise ValueError(f"{path.relative_to(project)}: obsolete API history")
             for match in API_NUMBER.finditer(text):
                 found = match["number"] or match["before"]
-                if found == version and match["end"]:
+                if found in versions and match["end"]:
                     found = match["end"]
-                if found != version:
+                if found not in versions:
                     line = text.count("\n", 0, match.start()) + 1
-                    raise ValueError(f"{path.relative_to(project)}:{line}: found API {found}, expected {version}")
+                    raise ValueError(f"{path.relative_to(project)}:{line}: found API {found}, expected one of {', '.join(versions)}")
 
 
 # Each entry identifies a record and the Lua field-set tables used by its validator.
@@ -132,6 +133,7 @@ CALLS = {
     "people.standoffStatus": ("SCAddonStandoff", "Standoff.status"),
     "people.stopStandoff": ("SCAddonStandoff", "Standoff.stop"),
     "people.leave": ("SCPeopleStrangers", "Strangers.leave"),
+    "people.setLimp": ("SCAddonBody", "Body.setLimp"),
     "dialogue.define": ("SCApiDialogueDefinitions", "Definitions.define Definitions.copy copyChoice copyNode copyLines copyTopic copyText"),
     "dialogue.open": ("SCAddonDialogue", "Dialogue.open refusal openingValues mergeValues "
                                         "renderDialogue renderText substitute"),
@@ -303,7 +305,8 @@ def check_api_source(project: Path, declarations):
                     card.discard("rescue_target_invalid")
                 found.update(card)
                 found.update(mapped[key] for key in common | checks[method])
-        if wrapper and call != "companions.adjust":
+        # These two live in SCApiPeople13, which checks the same way.
+        if wrapper and call not in ("companions.adjust", "people.setLimp"):
             found.update(codes(wrapper[0], f"{wrapper[1]}.{method}"))
         if call in LOOKUPS:
             found.update(re.findall(r"=\s*" + CODE, literal_table(*LOOKUPS[call])))

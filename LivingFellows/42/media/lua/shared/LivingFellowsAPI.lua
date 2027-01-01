@@ -7,7 +7,7 @@ if not SC.StableValue and type(require) == "function" then require "SCStableValu
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
 if not SC.GroupDefinition and type(require) == "function" then require "SCGroupDefinition" end
-local version = "1.0"
+local version = "1.1"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host

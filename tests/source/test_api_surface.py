@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 
 from custody_registrations import tokenize
 from test_config_contract import lua_string
@@ -23,7 +26,9 @@ SHARED = PROJECT / "LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua"
 CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
-PUBLIC_API = "1.0"
+PUBLIC_API = "1.1"
+# Everything public so far, oldest first. An entry keeps the version that added it.
+PUBLISHED_API = ("1.0", "1.1")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
 REGISTRATION_EXCEPTIONS = {"API.addon", "lf.save.section", "lf.tasks.every", "lf.voice.extend"}
 REFUSAL = re.compile(
@@ -134,7 +139,7 @@ def load_descriptor(path):
                 raise ValueError(f"{kind} {name}: expected a declaration")
             if not isinstance(entry.get("added"), str) or not VERSION.fullmatch(entry["added"]):
                 raise ValueError(f"{kind} {name}: missing API version")
-            if entry["added"] != PUBLIC_API or name == "API.version" and entry.get("value") != PUBLIC_API:
+            if entry["added"] not in PUBLISHED_API or name == "API.version" and entry.get("value") != PUBLIC_API:
                 raise ValueError(f"{kind} {name}: expected API {PUBLIC_API}")
             if any(key == "presentSince" or re.fullmatch(r"(fields|values|reasons|detail)\d+", key) for key in entry):
                 raise ValueError(f"{kind} {name}: put all declarations on the public handle")
@@ -675,6 +680,39 @@ def check_modding_guide_index(declarations, project=PROJECT):
         raise ValueError("The guide index needs all three named zone calls")
 
 
+def check_ai_guide(declarations, project=PROJECT):
+    """An AI must find every call in one file, and never read a name we don't have."""
+    functions = {name for section, name in declarations if section == "functions"}
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run([sys.executable, str(project / "docs/modding-guide/build.py"), folder], check=True)
+        text = (Path(folder) / "ai-guide.txt").read_text(encoding="utf-8")
+        pages = {path.name: path.read_text(encoding="utf-8") for path in Path(folder).glob("*.html")}
+    for name in functions:
+        if f"\n{name}(" not in text:
+            raise ValueError(f"The AI guide misses {name}")
+    for section, name in declarations:
+        if section == "events" and f"\n{name}:" not in text:
+            raise ValueError(f"The AI guide misses the event {name}")
+    # A camp job step is a small table. Its names alone left an AI guessing the rest.
+    if '{ "move_to", x = x' not in text:
+        raise ValueError("The AI guide must show how a WorkStep is written")
+    # DeepSeek read 66 of the first version's 98 KB, and wrote without the events.
+    if len(text.encode("utf-8")) > 64000 or not text.endswith("\nEND OF THE AI GUIDE\n"):
+        raise ValueError(f"The AI guide must stay below 64 KB and end with its last line: {len(text.encode('utf-8'))}")
+    for line in text.split("## Every call")[0].splitlines():
+        if line.startswith("| "):
+            line = line.split(" | ", 1)[1]
+        for name in re.findall(r"\blf\.[a-z]\w*\.\w+", line):
+            if name not in functions:
+                raise ValueError(f"The AI guide uses a call that doesn't exist: {name}")
+    # A reader that drops the tags must still see where a call ends.
+    for name, page in pages.items():
+        plain = html.unescape(re.sub(r"<[^>]+>", "", page))
+        for call in re.findall(r"\blf\.[a-z]\w*\.\w+", plain):
+            if call not in functions:
+                raise ValueError(f"{name}: as plain text this reads as a call that doesn't exist: {call}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
@@ -693,9 +731,10 @@ def main():
         check_modding_guide_examples()
         check_home_walkthrough()
         check_modding_guide_index(declarations)
+        check_ai_guide(declarations)
         check_limits(PROJECT)
         check_api_source(PROJECT, declarations)
-        check_author_versions(PROJECT, PUBLIC_API)
+        check_author_versions(PROJECT, PUBLISHED_API)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)
             check_history(published, declarations)

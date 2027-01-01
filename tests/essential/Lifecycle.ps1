@@ -671,6 +671,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCApiViews.lua'),
     (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Client 'SCAddonBody.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Client 'SCFirstMeeting.lua'),
     (Join-Path $Client 'SCApiSave.lua'),

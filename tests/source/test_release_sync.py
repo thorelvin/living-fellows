@@ -162,7 +162,7 @@ surface_golden = (ROOT / "tests/api/api_surface.golden.txt").read_text(encoding=
 require(f'properties\tAPI.version\t{{"added": "1.0", "type": "string", "value": "{api_version}"}}'
         in surface_golden, "the surface golden's API.version disagrees with LivingFellowsAPI.lua")
 compatibility = (ROOT / "docs/api/compatibility.md").read_text(encoding="utf-8")
-require(f'Declare `api = "{api_version}"` for the initial release.' in compatibility,
+require(f'The newest version is `api = "{api_version}"`.' in compatibility,
         "docs/api/compatibility.md names a different supported API version")
 tag_workflow = (ROOT / ".github/workflows/real-jar-compatibility.yml").read_text(encoding="utf-8")
 require("'" + API_VERSION_PATTERN + "'" in tag_workflow

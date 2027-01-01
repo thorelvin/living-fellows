@@ -2124,6 +2124,7 @@ function persistence.captureRecord(record, vehicleState, options)
         personLeaving = personSource and record.personLeaving or nil,
         personGreeting = personSource and record.personGreeting or nil,
         personRefusal = personSource and record.personRefusal or nil,
+        addonBody = personSource and SC.AddonBody and SC.AddonBody.savedData(record) or nil,
         bodyVisuals = SC.PeopleSetup and SC.PeopleSetup.captureBodyVisuals(actor) or nil,
         sendAway = SC.CompanionLife and SC.CompanionLife.departureData(record) or nil,
         turning = SC.CompanionLife and SC.CompanionLife.turnedData(record) or nil,
@@ -4185,6 +4186,11 @@ local function validateRecord(id, source, merchantId)
         clean.source, clean.key = SC.Registry.savedProvenance(source.source, source.key)
     end
     clean.sendAway, clean.turning, clean.escort, clean.standoff = sendAway, turning, escort, standoff
+    if source.addonBody ~= nil and SC.AddonBody then
+        local body = SC.AddonBody.validateSaved(source.addonBody)
+        if not body then return nil, "invalid saved add-on body" end
+        clean.addonBody = body
+    end
     if source.bodyVisuals ~= nil then
         if not SC.PeopleSetup then return nil, "native body visual setup unavailable" end
         local visuals, invalid = SC.PeopleSetup.validateBodyVisuals(source.bodyVisuals)
@@ -5459,6 +5465,9 @@ local function initializeRestoredActor(actor, input, saved, waking)
     local appearanceOk, appearanceReason = applyAppearance(actor,
         type(saved.identity) == "table" and saved.identity.appearance or nil)
     if not appearanceOk then return false, appearanceReason end
+    if saved.addonBody ~= nil and SC.AddonBody and not SC.AddonBody.restore(actor, input, saved.addonBody) then
+        return false, "add-on body could not be restored"
+    end
     if saved.bodyVisuals ~= nil then
         local restored, field = SC.PeopleSetup.restoreBodyVisuals(actor, saved.bodyVisuals, true)
         if not restored then return false, field end

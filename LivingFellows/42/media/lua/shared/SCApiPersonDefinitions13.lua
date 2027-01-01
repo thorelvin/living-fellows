@@ -144,6 +144,7 @@ function Definitions.install(handle, record)
         spawn = function(request) return runtime(record, "spawn", nil, request) end,
         spawnStatus = function(request) return runtime(record, "spawnStatus", "failed", request) end,
         setCanRecruit = function(key, callback) return setCanRecruit(record, key, callback) end,
+        setLimp = function(id, side) return runtime(record, "setLimp", nil, id, side) end,
         find = function(key)
             if SC.ApiPeople13 then return SC.ApiPeople13.find(record, key) end
         end,

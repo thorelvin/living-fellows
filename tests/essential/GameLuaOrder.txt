@@ -50,6 +50,7 @@ livingfellows/42/media/lua/client/scnativemovementactions.lua
 livingfellows/42/media/lua/client/scnativeactions.lua
 livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
+livingfellows/42/media/lua/client/scaddonbody.lua
 livingfellows/42/media/lua/client/scaddondebug.lua
 livingfellows/42/media/lua/client/scaddondialogue.lua
 livingfellows/42/media/lua/client/scaddondialoguetopics.lua

@@ -7,10 +7,10 @@ SC.ApiPeople13 = People
 local spawnRules = {
     request = "must be a plain table of spawn fields",
     owner = "comes from the registered add-on",
-    how = "must be appear or walk_in",
+    how = "must be appear or walk_in, and appear for a person with a broken leg",
     recruited = "must be a boolean",
     at = "must give a reachable, safe location near the player",
-    key = "must be an unused local Name",
+    key = "must be an unused local Name, and is required for a person with a broken leg",
     identity = "must give a gender and valid optional names, background and personality",
     ["identity.gender"] = "must be female or male",
     ["identity.forename"] = "must be a valid Label",
@@ -32,6 +32,11 @@ local spawnRules = {
     refusal = "must be one of the add-on's registered dialogue topics on a stranger request",
     relationship = "must give trust, bond or both as whole numbers from 0 to 50",
     clear = "must be a number of meters from 1 to 30",
+    modData = "must be a table of up to 16 named values: text, numbers, true or false, or small tables of them. Names starting with LF_ or SC_ are taken",
+    legWound = "must be a table with leg and kind",
+    ["legWound.leg"] = "must be left or right",
+    ["legWound.kind"] = "must be cut, or broken for a recruited person",
+    limp = "must be left or right",
 }
 
 local function active(record, surface)
@@ -84,6 +89,16 @@ function People.spawn(record, value)
     local handle, reason, path = SC.People.spawn(request, nil, true, record.id)
     if handle then return handle end
     return spawnFailure(record, reason, path)
+end
+
+function People.setLimp(record, id, side)
+    if not active(record, "people") or not SC.AddonBody then return nil, "api_unavailable" end
+    local accepted, reason = SC.AddonBody.setLimp(record.id, id, side)
+    if accepted then return true end
+    if reason == "limp_invalid" then
+        return fieldFailure(record, nil, reason, "side", "must be left, right or none")
+    end
+    return nil, reason
 end
 
 function People.spawnStatus(record, handle)

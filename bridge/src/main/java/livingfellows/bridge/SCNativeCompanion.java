@@ -373,6 +373,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     // A dying but still human companion uses the player's supported limp blend.
     // The native wound value remains authoritative when a real injury is worse.
     private volatile float bridgeLateKnoxGait;
+    private volatile float bridgeLimp;
     private volatile boolean bridgeMoveRequested;
     private SCRescueRest rescueRest;
     private SCRescueLink rescueLink;
@@ -3866,7 +3867,7 @@ public final class SCNativeCompanion extends IsoPlayer {
         boolean lateFirstInput = bridgeMoveFirstPending && now >= bridgeMoveExpiresNanos;
         // Native paths get their pace from the walk animation's root motion.
         // Direct bridge steps need the matching reduction to avoid foot sliding.
-        distance *= lateKnoxDirectStepFactor(bridgeLateKnoxGait);
+        distance *= lateKnoxDirectStepFactor(Math.max(bridgeLateKnoxGait, Math.abs(bridgeLimp)));
         // Before the arrival clamp, so a short final step into a hedge is
         // shortened by the same factor instead of overshooting the target.
         float terrain = getCompanionTerrainSpeedFactor();
@@ -3923,9 +3924,18 @@ public final class SCNativeCompanion extends IsoPlayer {
         return true;
     }
 
+    /** An add-on's lasting limp: positive for the left leg, negative for the right, zero for none. */
+    public boolean setCompanionLimp(float gait) {
+        if (!Float.isFinite(gait) || Math.abs(gait) > 0.75f) return false;
+        bridgeLimp = gait;
+        return true;
+    }
+
     @Override
     protected float getFootInjurySpeedModifier() {
         float injury = super.getFootInjurySpeedModifier();
+        float limp = bridgeLimp;
+        if (Math.abs(limp) > Math.abs(injury)) injury = limp;
         return Math.abs(injury) >= bridgeLateKnoxGait ? injury : bridgeLateKnoxGait;
     }
 

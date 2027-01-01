@@ -15,8 +15,8 @@ end
 
 assert(API.version == SC.ApiDescriptor.properties["API.version"].value)
 for _ in pairs(API.deprecated) do error("A1 declares no deprecated methods") end
-assert(API.version == "1.0" and API.supports("1.0") and not API.supports("1.00")
-    and not API.supports(nil), "the release advertises only 1.0")
+assert(API.version == "1.1" and API.supports("1.0") and API.supports("1.1") and not API.supports("1.00")
+    and not API.supports(nil), "the release advertises 1.0 and 1.1 only")
 local function refusedVersion(required, expected)
     local request = definition("incompatible.fixture")
     request.api = required
@@ -24,7 +24,7 @@ local function refusedVersion(required, expected)
     assert(value == nil and reason == expected and path == "api", "unexpected refusal for " .. tostring(required))
     assert(not API.supports(required), "unsupported API advertised")
 end
-for _, required in ipairs({ "1.1", "1.2", "1.3", "1.4", "1.5", "2.0" }) do
+for _, required in ipairs({ "1.2", "1.3", "1.4", "1.5", "2.0" }) do
     refusedVersion(required, "api_version_unsupported")
 end
 refusedVersion(nil, "addon_api_invalid")
@@ -76,7 +76,7 @@ assert(incompatible == nil and higher == "api_version_unsupported" and field == 
     "unsupported API versions return a stable code and the api field")
 API.addon(definition("future.addon", "1.5"))
 assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true)
-    and string.find(logs[1], "needs API 1.5; this Living Fellows provides 1.0", 1, true),
+    and string.find(logs[1], "needs API 1.5; this Living Fellows provides 1.1", 1, true),
     "the version refusal preserves the detailed message and logs once")
 local scan = API.addons()
 assert(#scan == 2 and scan[1].id == "alpha-addon" and scan[2].id == "zeta.addon"

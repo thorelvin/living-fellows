@@ -12,7 +12,7 @@ sys.path.insert(0, str(PROJECT / "tests/source"))
 
 from custody_registrations import members, nesting, tokenize
 from test_config_contract import lua_string
-from test_api_surface import DESCRIPTOR, PUBLIC_API, check_history, load_descriptor, published_surface
+from test_api_surface import DESCRIPTOR, PUBLISHED_API, check_history, load_descriptor, published_surface
 
 
 PHASES = {"shared", "client", "server"}
@@ -60,8 +60,8 @@ def inspect_source(path, relative):
     for index, token in enumerate(tokens):
         location = f"{relative}:{source.count(chr(10), 0, token.start) + 1}"
         for required in declared_api(tokens, ends, index, bindings):
-            if required != PUBLIC_API:
-                yield f"{location}: unsupported add-on API {required!r}, expected {PUBLIC_API!r}"
+            if required not in PUBLISHED_API:
+                yield f"{location}: unsupported add-on API {required!r}, expected one of {PUBLISHED_API!r}"
         if token.kind == "name" and token.text in INTERNALS:
             yield f"{location}: use require \"LivingFellowsAPI\" instead of {token.text}"
         if token.kind in {"string", "long"} and lua_string(token) in INTERNALS:
