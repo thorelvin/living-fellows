@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publish and update | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html" aria-current="page">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html" aria-current="page">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="publish-and-update">Publish and update</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#three-ids-three-jobs">Three IDs, three jobs</a></li><li><a href="#choose-your-mod-id">Choose your mod ID</a></li><li><a href="#see-the-ids-in-the-game">See the IDs in the game</a></li><li><a href="#prepare-the-workshop-folder">Prepare the Workshop folder</a></li><li><a href="#upload-and-get-your-workshop-id">Upload and get your Workshop ID</a></li><li><a href="#finish-the-items-page">Finish the item&#x27;s page</a></li><li><a href="#update-the-same-item">Update the same item</a></li></ul></details></nav>
+<p>You choose two IDs yourself. Steam gives you the third when you upload for the first time.</p>
+<h2 id="three-ids-three-jobs">Three IDs, three jobs</h2>
+<div class="scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">Where it comes from</th><th scope="col">Example</th><th scope="col">What uses it</th></tr></thead><tbody>
+<tr><td>Mod ID</td><td>You write it in <code>42/mod.info</code></td><td><code>YourNameCompanionLog</code></td><td>The game, saves and <code>require</code> lines in other mods</td></tr>
+<tr><td>Add-on ID</td><td>You write it in <code>API.addon</code></td><td><code>yourname.companion-log</code></td><td>Living Fellows, for your add-on&#x27;s saved data and its name in <strong>More &gt; Support</strong></td></tr>
+<tr><td>Workshop ID</td><td>Steam creates it at the first upload</td><td><code>3805760339</code></td><td>Steam, for the item&#x27;s page, subscriptions and updates</td></tr>
+</tbody></table></div>
+<p>The number in the table belongs to Living Fellows. Yours will be different.</p>
+<h2 id="choose-your-mod-id">Choose your mod ID</h2>
+<p>Nobody hands out mod IDs, and you don&#x27;t need to register one. Start with a name you control and add the name of your mod, without spaces. Search the Workshop for it first: two mods with the same ID can&#x27;t both be used.</p>
+<figure class="code"><figcaption>mod.info</figcaption><pre tabindex="0"><code>name=Companion Log
+id=YourNameCompanionLog
+require=\LivingFellows</code></pre></figure>
+<ul>
+<li><code>name</code> is the title players see. You can change it later.</li>
+<li><code>id</code> is the mod ID. Choose it before you share the mod, then leave it alone. A save remembers the mod IDs it was played with, so a new ID looks like a missing mod.</li>
+<li><code>require</code> takes a mod ID with a backslash in front. It never takes a Workshop ID.</li>
+</ul>
+<p>The folder name, such as <code>CompanionLog</code>, is not the mod ID.</p>
+<h2 id="see-the-ids-in-the-game">See the IDs in the game</h2>
+<p>Open <strong>Mods</strong> from the main menu and select your mod. The details on the right show <strong>Mod ID</strong> and <strong>Workshop ID</strong>. The Workshop ID stays empty for a copy in <code>Zomboid/mods</code>, because that copy didn&#x27;t come from Steam. You can also search the list for either ID.</p>
+<p>When a game loads, <code>Zomboid/console.txt</code> has a line for each mod ID. Your add-on ID follows when Living Fellows has read your definitions.</p>
+<figure class="code"><figcaption>Text</figcaption><pre tabindex="0"><code>loading YourNameCompanionLog
+[LivingFellows/api] yourname.companion-log 1.0.0: ...</code></pre></figure>
+<p>If the first line is missing, the game didn&#x27;t load your mod. If only the second is missing, look at your Lua file and <a href="19-troubleshooting.html">When it doesn&#x27;t work</a>.</p>
+<h2 id="prepare-the-workshop-folder">Prepare the Workshop folder</h2>
+<p>Make a folder for your item in <code>Zomboid/Workshop</code>, beside the game&#x27;s <code>ModTemplate</code>. Copy your mod into <code>Contents/mods</code>.</p>
+<figure class="code"><figcaption>Text</figcaption><pre tabindex="0"><code>Zomboid/Workshop/
+  CompanionLog/
+    workshop.txt
+    preview.png
+    Contents/
+      mods/
+        CompanionLog/
+          42/
+            mod.info
+            media/lua/shared/YourNameCompanionLog.lua</code></pre></figure>
+<ul>
+<li><code>preview.png</code> must be exactly 256 by 256 pixels and no larger than 1000 KB.</li>
+<li>Put only mod folders directly inside <code>Contents/mods</code>. The uploader refuses loose files there.</li>
+<li>Copy <code>workshop.txt</code> from <code>ModTemplate</code> and change its title, description and tags, or fill them in on the upload screen. For a new item, leave out the <code>id</code> line. Don&#x27;t write <code>id=0</code>.</li>
+</ul>
+<h2 id="upload-and-get-your-workshop-id">Upload and get your Workshop ID</h2>
+<p>You need the Steam version of the game, with Steam running.</p>
+<ol>
+<li>Open <strong>Workshop</strong> from the main menu, then <strong>Create and update items</strong>.</li>
+<li>Choose your folder. Check the title, description and preview. Set <strong>Visibility</strong> to <strong>Hidden</strong> for the first upload.</li>
+<li>The game asks if the item is new. Choose <strong>This is a new workshop item</strong>.</li>
+<li>Press <strong>Upload to Steam Workshop now!</strong> and wait for the log to finish.</li>
+</ol>
+<p>Your Workshop ID is now in these places.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Where</th><th scope="col">What you see</th></tr></thead><tbody>
+<tr><td>The upload log</td><td><code>new workshop item successfully created with ID=</code> and the number</td></tr>
+<tr><td><code>workshop.txt</code> in your item folder</td><td>The game adds the line <code>id=</code> and the number</td></tr>
+<tr><td>The address of the item&#x27;s page</td><td><code>steamcommunity.com/sharedfiles/filedetails/?id=</code> and the number</td></tr>
+<tr><td>A subscriber&#x27;s computer</td><td>The folder <code>steamapps/workshop/content/108600/</code> and the number. <code>108600</code> is Project Zomboid itself</td></tr>
+<tr><td>The game&#x27;s <strong>Mods</strong> screen</td><td><strong>Workshop ID</strong>, for the subscribed copy</td></tr>
+</tbody></table></div>
+<p>Keep that <code>workshop.txt</code> with your source files. Its <code>id</code> line tells the game to update your item instead of making a second one.</p>
+<p>If the log says you must agree to the Workshop legal agreement, open the item&#x27;s page on Steam and accept it. Other people can&#x27;t see the item before that.</p>
+<h2 id="finish-the-items-page">Finish the item&#x27;s page</h2>
+<ul>
+<li>Add Living Fellows under <strong>Required Items</strong>. It&#x27;s <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339">item 3805760339</a>. Steam then asks subscribers to get it too. The <code>require</code> line in <code>mod.info</code> is still needed, because the game reads only that one.</li>
+<li>List the Project Zomboid build, Living Fellows API version and your own version. Say that Living Fellows has its own installation steps, and link to them.</li>
+<li>Put both IDs at the bottom of the description. Players and other modders look for them there.</li>
+</ul>
+<figure class="code"><figcaption>Text</figcaption><pre tabindex="0"><code>Workshop ID: your number
+Mod ID: YourNameCompanionLog</code></pre></figure>
+<p>Subscribe to your own item and test it in a clean save. Move your copy out of <code>Zomboid/mods</code> and your item folder out of <code>Zomboid/Workshop</code> first, so you know which copy the game loads. When it works, change the visibility to <strong>Public</strong>.</p>
+<h2 id="update-the-same-item">Update the same item</h2>
+<ol>
+<li>Change the files in your item folder and raise the add-on version. Keep the mod ID, add-on ID and saved story keys as they are.</li>
+<li>Reload a copy of an older save with the update.</li>
+<li>Choose the same folder in <strong>Create and update items</strong>. The screen shows your Workshop ID. If it says <strong>A new workshop ID will be created</strong>, stop: the <code>id</code> line is missing.</li>
+<li>Write what changed under <strong>Edit Change Notes</strong>, then upload.</li>
+</ol>
+<p>Lost the <code>id</code> line? Choose <strong>This is an existing workshop item I want to update</strong> and enter the number from the item&#x27;s page.</p>
+<p>State which save upgrades you tested and what happens when someone removes your add-on. <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/compatibility.md">Compatibility and saves</a> explains what the API promises. <a href="https://steamcommunity.com/workshop/about/?appid=108600">Project Zomboid Workshop</a> is where players subscribe.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="15-testing.html">Test your add-on</a></p><p><span>Next</span> <a href="17-stock-recipes.html">Recipes from Project Zomboid</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

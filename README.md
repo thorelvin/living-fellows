@@ -2,10 +2,11 @@
 
 The GitHub Pages site for [Living Fellows](https://github.com/thorelvin/living-fellows): a player's guide to the mod, and a printable quick reference card.
 
-**0.27.250 source · Project Zomboid 42.23.0 Stable.** The Thirty-Ninth Printing covers camp food preservation, forage expeditions, trip presets and belt radios, and updated households, bandits and traveling traders. The quick reference is updated for the same source build.
+**0.27.523 · Project Zomboid 42.23.0 Stable.** The Fortieth Printing covers companions who fight for each other, opening tins, helping someone with a broken leg, filling packs on a trip, households at home and stories from add-ons.
 
 - Field Manual: https://thorelvin.github.io/living-fellows/
 - Quick Reference Card: https://thorelvin.github.io/living-fellows/quick-reference.html
+- Modding Guide: https://thorelvin.github.io/living-fellows/modding/
 - EMMA and camp computers: https://thorelvin.github.io/living-fellows/#emma
 - Fighting as a squad: https://thorelvin.github.io/living-fellows/#ch6_squad
 - Holding stairs and doorways: https://thorelvin.github.io/living-fellows/#ch6_hold

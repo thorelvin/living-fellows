@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Households and bandit camps | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html" aria-current="page">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html" aria-current="page">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="households-and-bandit-camps">Households and bandit camps</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#give-a-warning-and-a-way-out">Give a warning and a way out</a></li><li><a href="#give-a-resident-a-conversation">Give a resident a conversation</a></li><li><a href="#invite-the-player-inside">Invite the player inside</a></li><li><a href="#put-a-household-at-a-fixed-home">Put a household at a fixed home</a></li><li><a href="#check-a-house-before-assigning-it">Check a house before assigning it</a></li><li><a href="#decide-how-they-treat-the-player">Decide how they treat the player</a></li><li><a href="#give-a-family-a-home-at-runtime">Give a family a home at runtime</a></li></ul></details></nav>
+<p>Use <code>lf.groups.define</code> at file load for one to four people who belong together. Set <code>kind</code> to <code>household</code> or <code>bandits</code>. Set <code>where.at</code> for a fixed home, or omit <code>where</code> to let Living Fellows pick a site through the normal spawn pool. Read the group and its member states with <code>lf.groups.get(name)</code>.</p>
+<h2 id="give-a-warning-and-a-way-out">Give a warning and a way out</h2>
+<p>Bandit camps use Living Fellows&#x27; encounter rules. For up to four of your own spawned strangers, use <code>lf.people.standoff</code> to make a demand for a toll or exact items. Give the player room to pay, withdraw or stand their ground.</p>
+<p>Test the retreat as well as the fight. Decide what the story does if a person leaves, dies or joins the party. Preserve the group&#x27;s history when the player returns to an empty home.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/groups.md">Households and bandit camps</a> and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/encounters.md">Encounters and trades</a>.</p>
+<h2 id="give-a-resident-a-conversation">Give a resident a conversation</h2>
+<p>Give an unrecruited member of your own household <code>dialogue = &quot;supplies&quot;</code> and <a href="05-talking.html">define a conversation</a> with that name in the same add-on. The member keeps the usual menu actions and gets an extra choice. Check the binding at <code>game.ready</code>. A member who becomes a companion uses the normal companion actions.</p>
+<h2 id="invite-the-player-inside">Invite the player inside</h2>
+<p>Once your family has formed, you can <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/groups.md#invite-a-visitor">invite a visitor</a> from an event, a letter or a conversation. For example, <code>lf.groups.invite(&quot;price_house&quot;, 2)</code> asks for two game hours. Tell the player they can enter only if it succeeds. The normal rules for theft and threats still apply.</p>
+<h2 id="put-a-household-at-a-fixed-home">Put a household at a fixed home</h2>
+<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/style.md">writing rules</a> for the group&#x27;s label, names and lines.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.price-house&quot;</span>, name = <span class="s">&quot;The Price Household&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[House] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> draft = {
+    name = <span class="s">&quot;price_house&quot;</span>,
+    label = <span class="s">&quot;Price household&quot;</span>,
+    kind = <span class="s">&quot;household&quot;</span>,
+    where = { at = { x = <span class="n">10620</span>, y = <span class="n">9800</span>, z = <span class="n">0</span> }, radius = <span class="n">20</span> },
+    members = {
+        { identity = { forename = <span class="s">&quot;June&quot;</span>, surname = <span class="s">&quot;Price&quot;</span>, gender = <span class="s">&quot;female&quot;</span> } },
+        { identity = { forename = <span class="s">&quot;Cal&quot;</span>, surname = <span class="s">&quot;Price&quot;</span>, gender = <span class="s">&quot;male&quot;</span> } },
+    },
+    firstDay = <span class="n">1</span>, lastDay = <span class="n">12</span>,
+}
+<span class="k">local</span> ok, why, path = <span class="f">lf.definitions.validate</span>(<span class="s">&quot;groups&quot;</span>, draft)
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[House] &quot;</span> .. why .. <span class="s">&quot; at &quot;</span> .. tostring(path)) <span class="k">end</span>
+<span class="k">local</span> queued, problem = <span class="f">lf.groups.define</span>(draft)
+<span class="k">if</span> <span class="k">not</span> queued <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[House] &quot;</span> .. problem) <span class="k">end</span>
+
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
+    <span class="k">local</span> row = <span class="f">lf.definitions.get</span>(<span class="s">&quot;groups&quot;</span>, draft.name)
+    <span class="k">if</span> <span class="k">not</span> row <span class="k">or</span> row.state ~= <span class="s">&quot;ready&quot;</span> <span class="k">then</span>
+        print(<span class="s">&quot;[House] &quot;</span> .. tostring(row <span class="k">and</span> (row.reason <span class="k">or</span> row.state)))
+        <span class="k">return</span>
+    <span class="k">end</span>
+    <span class="k">local</span> group, refusal = <span class="f">lf.groups.get</span>(draft.name)
+    <span class="k">if</span> <span class="k">not</span> group <span class="k">then</span>
+        print(<span class="s">&quot;[House] &quot;</span> .. refusal)
+        <span class="k">return</span>
+    <span class="k">end</span>
+    print(<span class="s">&quot;[House] &quot;</span> .. group.state)
+    <span class="k">if</span> group.state == <span class="s">&quot;waiting&quot;</span> <span class="k">and</span> group.waitingReason <span class="k">then</span>
+        print(<span class="s">&quot;[House] &quot;</span> .. group.waitingReason)
+    <span class="k">end</span>
+<span class="k">end</span>))</code></pre></figure>
+<p>Set the coordinates inside a building. With households enabled, the group can first appear from world day 1 through day 12 if the building and spawn squares pass the site checks. The console prints the state at load, which can be <code>waiting</code> before the residents appear.</p>
+<h2 id="check-a-house-before-assigning-it">Check a house before assigning it</h2>
+<p>For a draft with a fixed home, call <code>lf.groups.checkSite(draft)</code> from <code>game.ready</code> onward. To preview a house from <code>lf.places.find</code>, pass its ID as the second argument. This checks the selected building under manual placement rules and leaves the draft&#x27;s original home alone. The group&#x27;s radius controls activity around home. It does not expand the search for standing room.</p>
+<p>A malformed draft or a missing home can return <code>nil</code>, followed by the reason and field path. Otherwise read <code>site.status</code>. A table alone tells you only that the check ran.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Status</th><th scope="col">Meaning for June and Cal</th></tr></thead><tbody>
+<tr><td><code>valid</code></td><td>Two different positions are usable now. The day and the group&#x27;s place in the schedule still matter.</td></tr>
+<tr><td><code>invalid</code></td><td>A rule failed. Read <code>site.issues[1].code</code>, for example <code>home_claimed</code>.</td></tr>
+<tr><td><code>unknown</code></td><td>The area is unloaded, the check was incomplete or too many positions are visible. Use the issue code to decide what to do.</td></tr>
+</tbody></table></div>
+<p>A successful search can stop as soon as it finds two places. Use <code>site.availableSquares</code> only when present. It counts usable positions out of sight. Check when the author settles on a building, since large buildings can take more than one frame&#x27;s work. A preview never clears, protects or reserves a home. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/groups.md#why-is-the-group-still-waiting">waiting reasons and next steps</a>.</p>
+<h2 id="decide-how-they-treat-the-player">Decide how they treat the player</h2>
+<p>A household warns strangers away. To change that, add <code>visitors = &quot;welcome&quot;</code> to the household&#x27;s definition.</p>
+<p>Use <code>&quot;warn&quot;</code>, <code>&quot;welcome&quot;</code>, <code>&quot;ignore&quot;</code> or <code>&quot;attack&quot;</code>. A friendly family still remembers it when the player aims at them or steals. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/groups.md#choose-how-a-household-treats-visitors">what each choice does</a>.</p>
+<h2 id="give-a-family-a-home-at-runtime">Give a family a home at runtime</h2>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf = assert(<span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.manual-family&quot;</span>, name = <span class="s">&quot;A Home for the Prices&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+})
+
+assert(<span class="f">lf.groups.define</span> {
+    name = <span class="s">&quot;family&quot;</span>, kind = <span class="s">&quot;household&quot;</span>, spawn = <span class="s">&quot;manual&quot;</span>,
+    members = { { identity = { forename = <span class="s">&quot;June&quot;</span>, surname = <span class="s">&quot;Price&quot;</span>, gender = <span class="s">&quot;female&quot;</span> } } },
+})
+
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
+    <span class="k">local</span> group = <span class="f">lf.groups.get</span>(<span class="s">&quot;family&quot;</span>)
+    <span class="k">if</span> <span class="k">not</span> group <span class="k">or</span> group.state ~= <span class="s">&quot;waiting&quot;</span> <span class="k">or</span> group.home <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">local</span> house, reason = <span class="f">lf.places.find</span> {
+        kind = <span class="s">&quot;house&quot;</span>, rooms = { <span class="s">&quot;bedroom&quot;</span> }, minDistance = <span class="n">30</span>, maxDistance = <span class="n">150</span>,
+    }
+    <span class="k">if</span> <span class="k">not</span> house <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Prices] &quot;</span> .. reason) <span class="k">end</span>
+    <span class="k">local</span> ok, refused = <span class="f">lf.groups.place</span>(<span class="s">&quot;family&quot;</span>, house.id)
+    <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Prices] &quot;</span> .. refused) <span class="k">end</span>
+<span class="k">end</span>))</code></pre></figure>
+<p>With households enabled, the family waits for you to approach its loaded home. The home is saved as soon as the call succeeds. If the story later needs to recover a home that has become blocked or has disappeared from the map, call <code>lf.groups.place</code> with the same group name and a different building ID while the group is still waiting.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="09-camp-work.html">Camp work, downtime and orders</a></p><p><span>Next</span> <a href="11-stories.html">Stories and the Notebook</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

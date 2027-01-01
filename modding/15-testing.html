@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test your add-on | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html" aria-current="page">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html" aria-current="page">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="test-your-add-on">Test your add-on</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#run-the-kit">Run the kit</a></li><li><a href="#try-the-bench-and-debug-menu">Try the bench and debug menu</a></li><li><a href="#test-the-whole-loop">Test the whole loop</a></li></ul></details></nav>
+<p>Start with the author kit, which checks structure and registration without starting the game. Then use a disposable save to check what the player sees and what people do.</p>
+<h2 id="run-the-kit">Run the kit</h2>
+<p>Download or clone the <a href="https://github.com/thorelvin/living-fellows">Living Fellows source</a> and open PowerShell in that folder. The Workshop copy does not include the kit. The kit needs the installed game, Python 3.10 or later as <code>python.exe</code> on your path, and a JDK to compile its test driver. For Build 42.23.0 use JDK 25. If the kit cannot find it, set <code>SC_TEST_JAVA_HOME</code> to the JDK folder.</p>
+<p>Point <code>-AddonRoot</code> at the folder containing <code>42/mod.info</code>. This command checks the Lua starter. Use your own folder to check Companion Log.</p>
+<figure class="code"><figcaption>PowerShell</figcaption><pre tabindex="0"><code>.\scripts\Test-Addon.ps1 -AddonRoot .\addons\templates\lua-starter</code></pre></figure>
+<p>The kit checks layout, definitions, authored text and loading through install, removal and return. If your game is in a different Steam library, pass its folder with <code>-GameRoot</code>. Read the printed reason and field path if a check fails. The kit uses Kahlua, the Lua runtime shipped with Project Zomboid.</p>
+<h3 id="read-the-result">Read the result</h3>
+<p><code>ADDON_TEST_PASS</code> means your files load, your definitions are accepted and the checked text follows the rules. It does not mean the story works. No one arrives and nobody clicks.</p>
+<p>Lines starting with <code>ADDON_KIT_NOT_TESTED</code> list what is left for you to play. They are reminders, not errors.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Line</th><th scope="col">What to do</th></tr></thead><tbody>
+<tr><td><code>ADDON_REQUIRE_MISSING</code></td><td>Your file asks for a Lua file that isn&#x27;t there. Check the spelling, or the mod it comes from.</td></tr>
+<tr><td>An error inside one of the game&#x27;s own files</td><td>Your file asks for a game file that needs a running game. Ask for it later, inside the function that uses it, and test that part in the game.</td></tr>
+<tr><td><code>VOICE_TEXT_FAIL</code></td><td>A line breaks a writing rule. The line above it names the text.</td></tr>
+</tbody></table></div>
+<h3 id="play-a-small-story">Play a small story</h3>
+<ol>
+<li>Start a disposable save. Wait for the person to arrive and read the Notebook.</li>
+<li>Save and reopen before you answer.</li>
+<li>Pick the first answer. Save and reopen at once, before the person has left.</li>
+<li>Play on to the ending. Reopen once more and check that it stayed.</li>
+<li>Do the same for the other answer in a second save.</li>
+<li>In a third save, let the person die or leave before you answer.</li>
+</ol>
+<p>The optional <strong>Check exported add-on</strong> step uses the author kit without opening a save. It cannot tell whether a household fits. Keep that answer unknown until you can <a href="10-groups.html#check-a-house-before-assigning-it">check the loaded building</a>. Try the exported files with the editor off, then reload the world and check that the same family is still there.</p>
+<h2 id="try-the-bench-and-debug-menu">Try the bench and debug menu</h2>
+<p>Install the <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.523-pz42.23.0/tests/addons/api-test-bench">LF API Test Bench</a> with <code>scripts\Install-ApiTestBench.ps1</code>. In an isolated save, open <strong>LF API Test Bench</strong> from the ground menu and choose <strong>Run all</strong>. Read the instructions on rows that need input.</p>
+<p>With game debug entries visible, open <strong>Living Fellows add-ons</strong> from the ground menu. Try a Folk encounter or group. Look at the Support page and copy its report when something fails. It shows add-on versions, callback errors and slow or disabled parts.</p>
+<h2 id="test-the-whole-loop">Test the whole loop</h2>
+<p>For a <a href="11-stories.html#offer-a-choice-at-the-start">story start</a>, try two fresh Solo games. Keep <strong>Normal play</strong> in one and choose your story in the other. Check the answer at <code>game.ready</code> and again on reload. Your opening callback should run once in the second world. If the story requires a house, expect <code>waiting</code> at <code>game.ready</code> on the first start. Check that the player is in the right room when <code>run</code> fires. Try a missing house too. The player should keep the original spawn and be able to choose another story or <strong>On your own</strong>. In Custom Sandbox, select a story with several people and then lower the companion limit below that number. Check that the in-world picker shows why the story is unavailable.</p>
+<p>Check a fresh save, a reload during the work and removing and re-enabling the add-on. For a story, try declining, walking away and losing a person. For a trade, check both inventories, including after reload. For Companion Log, follow the <a href="02-first-addon.html#check-the-log">two-save check</a>.</p>
+<p>Use the disposable save for footsteps, menus, sound and timing. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/author-tools.md">Author tools</a> for debug and report details.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="14-recovery.html">Refusals, interruptions and missed events</a></p><p><span>Next</span> <a href="16-publishing.html">Publish and update</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

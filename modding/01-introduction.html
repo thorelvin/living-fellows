@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modding Living Fellows | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html" aria-current="page">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html" aria-current="page">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="modding-living-fellows">Modding Living Fellows</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#play-example-1">Play Example 1</a></li><li><a href="#write-your-first-add-on">Write your first add-on</a></li></ul></details></nav>
+<h2 id="play-example-1">Play Example 1</h2>
+<p>In <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.523-pz42.23.0/addons/examples/til-death-us-do-part">Til Death Us Do Part</a> you take the role of Bob Smith. You and your wife Kate Smith are upstairs in a house in north Muldraugh. Kate has broken her leg. You need supplies. How long can you afford to leave her alone?</p>
+<ol>
+<li>Copy the <code>til-death-us-do-part</code> folder into <code>Zomboid/mods</code> in your game user folder. Check that <code>42/mod.info</code> sits just inside the copied folder.</li>
+<li>Enable Living Fellows 0.27.510 or later and <strong>Til Death Us Do Part</strong>. Those two mods are enough. Start a new Build 42 Solo game.</li>
+<li>Open <strong>Story</strong> beside the starting location. Find the two rows for <strong>Til Death Us Do Part</strong>. You keep the character you create. Choose <strong>Keep my clothes</strong> for your own look or <strong>Wear story outfit</strong> to dress like Bob. Leaving <strong>Normal play</strong> selected skips the story.</li>
+<li>Finish creating your character. For Bob&#x27;s look, you can enter <strong>Bob Smith</strong> and choose the male <strong>Bald Spot</strong> hairstyle. Living Fellows checks the house in this world. If the house is unavailable, you can choose another available story or play on your own.</li>
+</ol>
+<p>Right-click Kate and choose <strong>Check in with Kate</strong> before you leave. When you come back, see what she noticed. If you want to discover the rest yourself, play before reading the walkthrough.</p>
+<h2 id="write-your-first-add-on">Write your first add-on</h2>
+<p>An add-on is a separate Project Zomboid mod that uses Living Fellows. The API is the list of calls, data and events Living Fellows makes available to add-ons. Use it to write a conversation, build a story or give companions a new job.</p>
+<p>Start with <a href="02-first-addon.html">Companion Log</a>. It prints a name when someone joins and saves the largest party size it has observed. Next, <a href="02-first-addon.html#inside-til-death-us-do-part">walk through Example 1</a> with the story file open. You can also go straight to <a href="13-saving.html">saving</a>, <a href="15-testing.html">testing</a> and <a href="16-publishing.html">publishing</a>.</p>
+<p>You need a text editor, a little Lua and Living Fellows with API 1.0 for Build 42 single-player. The <a href="15-testing.html">test chapter</a> covers the optional offline kit.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Next</span> <a href="02-first-addon.html">Your first add-on in ten minutes</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

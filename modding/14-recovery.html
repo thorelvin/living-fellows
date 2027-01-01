@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refusals, interruptions and missed events | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html" aria-current="page">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html" aria-current="page">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="refusals-interruptions-and-missed-events">Refusals, interruptions and missed events</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#an-accepted-request-can-still-stop">An accepted request can still stop</a></li><li><a href="#recover-the-fact-you-need">Recover the fact you need</a></li><li><a href="#rebuild-a-note-from-a-saved-arrival">Rebuild a note from a saved arrival</a></li></ul></details></nav>
+<p>A call can be refused before anything starts. Check its first return, then record the reason and field path when the call supplies them. Treat a busy person or an unsafe square as a reason to wait for a new cue. Give up after a small number of tries or let the player choose another way.</p>
+<h2 id="an-accepted-request-can-still-stop">An accepted request can still stop</h2>
+<p>Keep the handle and check the outcome. A walk can stop when an order changes. A scene can stop when danger arrives. Resume a scene with <code>from = result.beat + 1</code>, or let the player leave it unfinished.</p>
+<p>Before you stop an action, update your stage. A stop call can run your callback before it returns. If an old callback arrives after a new attempt starts, compare its handle with the one you are waiting for.</p>
+<h2 id="recover-the-fact-you-need">Recover the fact you need</h2>
+<p>Event listeners run later and the queue can drop an old event. Ask what your story needs to know. Is the courier alive? Has the trade committed? Read <code>people.find</code> or the receipt status. Do the same check when the player next talks to the person or when the world loads.</p>
+<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md#actions-that-take-time">table of actions that take time</a> to see what survives reload and which call reads it. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.</p>
+<h2 id="rebuild-a-note-from-a-saved-arrival">Rebuild a note from a saved arrival</h2>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.mabel&quot;</span>, name = <span class="s">&quot;Wait for Mabel&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Mabel] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ stage = <span class="s">&quot;waiting&quot;</span> }))
+
+<span class="k">local</span> <span class="k">function</span> recover()
+    <span class="k">local</span> id, fate = <span class="f">lf.people.find</span>(<span class="s">&quot;mabel&quot;</span>)
+    <span class="k">if</span> <span class="k">not</span> id <span class="k">and</span> <span class="k">not</span> fate <span class="k">and</span> <span class="k">not</span> saved.request <span class="k">then</span>
+        <span class="k">local</span> player = getSpecificPlayer(<span class="n">0</span>)
+        <span class="k">if</span> <span class="k">not</span> player <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+        <span class="k">local</span> request, why = <span class="f">lf.people.spawn</span> {
+            key = <span class="s">&quot;mabel&quot;</span>, how = <span class="s">&quot;walk_in&quot;</span>, recruited = <span class="k">false</span>, stayGameHours = <span class="n">24</span>,
+            at = { x = math.floor(player:getX()), y = math.floor(player:getY()), z = player:getZ() },
+            identity = { gender = <span class="s">&quot;female&quot;</span>, forename = <span class="s">&quot;Mabel&quot;</span>, surname = <span class="s">&quot;Dunn&quot;</span> },
+        }
+        <span class="k">if</span> <span class="k">not</span> request <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Mabel] &quot;</span> .. why) <span class="k">end</span>
+        saved.request = request
+    <span class="k">end</span>
+
+    <span class="k">local</span> status, detail
+    <span class="k">if</span> saved.request <span class="k">then</span> status, detail = <span class="f">lf.people.spawnStatus</span>(saved.request) <span class="k">end</span>
+    <span class="k">if</span> fate <span class="k">then</span>
+        saved.stage = <span class="s">&quot;gone&quot;</span>
+    <span class="k">elseif</span> status == <span class="s">&quot;spawned&quot;</span> <span class="k">or</span> (id <span class="k">and</span> <span class="f">lf.people.get</span>(id)) <span class="k">then</span>
+        saved.stage = <span class="s">&quot;here&quot;</span>
+    <span class="k">elseif</span> status == <span class="s">&quot;failed&quot;</span> <span class="k">and</span> detail ~= <span class="s">&quot;spawn_not_found&quot;</span> <span class="k">and</span> detail ~= <span class="s">&quot;api_unavailable&quot;</span> <span class="k">then</span>
+        saved.stage = <span class="s">&quot;gone&quot;</span>
+    <span class="k">end</span>
+
+    <span class="k">local</span> entry = <span class="f">lf.quests.get</span>(<span class="s">&quot;mabel&quot;</span>)
+    <span class="k">if</span> entry <span class="k">and</span> entry.state ~= <span class="s">&quot;open&quot;</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">local</span> text = {
+        waiting = <span class="s">&quot;Wait by the road.&quot;</span>, here = <span class="s">&quot;Mabel is here. Go meet her.&quot;</span>,
+        gone = <span class="s">&quot;Mabel won&#x27;t be coming.&quot;</span>,
+    }
+    <span class="k">local</span> ok, why = <span class="f">lf.quests.set</span>(<span class="s">&quot;mabel&quot;</span>, {
+        title = <span class="s">&quot;Wait for Mabel&quot;</span>, text = text[saved.stage], canDrop = <span class="k">true</span>,
+    })
+    <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Mabel] &quot;</span> .. why) <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="k">local</span> <span class="k">function</span> onMabel(event)
+    <span class="k">if</span> event.key == <span class="s">&quot;mabel&quot;</span> <span class="k">then</span> recover() <span class="k">end</span>
+<span class="k">end</span>
+
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, recover))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;spawn.finished&quot;</span>, onMabel))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;person.left&quot;</span>, onMabel))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;person.died&quot;</span>, onMabel))</code></pre></figure>
+<p>The example rebuilds the Notebook entry at <code>game.ready</code> and when Mabel arrives, leaves or dies. It checks the saved fate before the original arrival result. If that request has aged out, it keeps the last saved stage unless the named record answers. It leaves a retained dropped entry alone.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="13-saving.html">Save your add-on&#x27;s progress</a></p><p><span>Next</span> <a href="15-testing.html">Test your add-on</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camp work, downtime and orders | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html" aria-current="page">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html" aria-current="page">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="camp-work-downtime-and-orders">Camp work, downtime and orders</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#add-an-order">Add an order</a></li><li><a href="#send-a-worker-to-one-corner">Send a worker to one corner</a></li><li><a href="#offer-a-seat-activity">Offer a seat activity</a></li></ul></details></nav>
+<p>Use <code>lf.jobs.define</code> at file load for work that belongs to a camp. Its planner receives a camp snapshot and can return a plan with steps. Living Fellows assigns a worker and runs those steps. Count a round in <code>finish</code> when the outcome is <code>completed</code>.</p>
+<p>Use <code>lf.downtime.define</code> for a quiet activity. Living Fellows chooses among available activities, and rest or other needs can take priority.</p>
+<h2 id="add-an-order">Add an order</h2>
+<p><code>lf.companions.order</code> selects a built-in instruction for a companion. To add a menu order, call <code>lf.orders.define</code> at file load. Have its handler return an intent, a plain description of what the companion should try. Register the behavior that reads it with <code>lf.behaviors.define</code>. A behavior can offer a timed action registered with <code>lf.timedActions.define</code>.</p>
+<p>A timed action is a job the game runs over time. Submit the native action once. Give credit or apply story effects after it finishes successfully. A cancelled action should leave the player free to try again.</p>
+<p><a href="https://github.com/thorelvin/living-fellows/tree/v0.27.523-pz42.23.0/addons/examples/perimeter-walk">Perimeter Walk</a> shows a camp job and downtime. <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.523-pz42.23.0/addons/examples/hold-the-doorway">Hold the Doorway</a> shows a custom order and native action. The <a href="18-reference.html#jobdefinition">work records</a> list the fields you can use.</p>
+<h2 id="send-a-worker-to-one-corner">Send a worker to one corner</h2>
+<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/style.md#job-and-activity-labels">writing rules for labels</a> when naming a job or activity in the camp panel.</p>
+<p><code>intervalMs</code> controls how often the planner runs. Set <code>retryMs</code> to choose a fixed delay after a failed attempt. The example below waits two real minutes between attempts. Both intervals use milliseconds and must be at least 30,000 when supplied. Omit <code>retryMs</code> to use the camp schedule. A missing prerequisite gets a fresh check after one minute. An ordinary failure adds a minute to the wait. The third consecutive failure ends an add-on job.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.corner&quot;</span>, name = <span class="s">&quot;Check the Corner&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Corner] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> ok, why = <span class="f">lf.jobs.define</span> {
+    name = <span class="s">&quot;corner&quot;</span>, label = <span class="s">&quot;Check the corner&quot;</span>, affinity = { generalist = <span class="n">5</span> },
+    outdoor = <span class="k">true</span>, limit = <span class="n">1</span>, intervalMs = <span class="n">120000</span>, retryMs = <span class="n">120000</span>,
+    plan = <span class="k">function</span>(camp)
+        <span class="k">if</span> <span class="k">not</span> camp.active <span class="k">or</span> <span class="k">not</span> camp.outdoorWorkAllowed <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+        <span class="k">for</span> _, area <span class="k">in</span> ipairs(camp.areas) <span class="k">do</span>
+            <span class="k">if</span> area.z == <span class="n">0</span> <span class="k">then</span>
+                <span class="k">return</span> { target = { camp = camp.id }, steps = {
+                    { <span class="s">&quot;move_to&quot;</span>, x = area.x1 + <span class="n">0.5</span>, y = area.y1 + <span class="n">0.5</span>, z = area.z },
+                } }
+            <span class="k">end</span>
+        <span class="k">end</span>
+    <span class="k">end</span>,
+    finish = <span class="k">function</span>(_, outcome)
+        <span class="k">if</span> outcome == <span class="s">&quot;completed&quot;</span> <span class="k">then</span> print(<span class="s">&quot;[Corner] Checked.&quot;</span>) <span class="k">end</span>
+    <span class="k">end</span>,
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Corner] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
+<p>The example picks the centre of the corner square at <code>x1, y1</code> in the first ground-floor camp area. With outdoor work allowed, an eligible worker can walk there and the console reports a finished check. Try it in an area with a clear corner inside work reach.</p>
+<h2 id="offer-a-seat-activity">Offer a seat activity</h2>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.whittle&quot;</span>, name = <span class="s">&quot;Camp Whittling&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Whittling] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> ok, why = <span class="f">lf.downtime.define</span> {
+    name = <span class="s">&quot;whittle&quot;</span>,
+    label = <span class="s">&quot;Whittling&quot;</span>,
+    family = <span class="s">&quot;habits&quot;</span>,
+    place = <span class="s">&quot;seat&quot;</span>,
+    pose = <span class="s">&quot;work_hands&quot;</span>,
+    durationMs = <span class="n">8000</span>,
+    cooldownMs = <span class="n">900000</span>,
+    candidate = <span class="k">function</span>(_, camp)
+        <span class="k">if</span> camp.active <span class="k">then</span> <span class="k">return</span> <span class="k">true</span> <span class="k">end</span>
+    <span class="k">end</span>,
+    finish = <span class="k">function</span>(_, outcome)
+        <span class="k">if</span> outcome == <span class="s">&quot;completed&quot;</span> <span class="k">then</span>
+            print(<span class="s">&quot;[Whittling] Finished.&quot;</span>)
+        <span class="k">end</span>
+    <span class="k">end</span>,
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Whittling] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
+<p>Change the label and choose a pose that fits a seat. When camp is active and a companion has time and a seat, they may sit and work with their hands. The console reports completion when the activity finishes.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="08-items.html">Items and trades</a></p><p><span>Next</span> <a href="10-groups.html">Households and bandit camps</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

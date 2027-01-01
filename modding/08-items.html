@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Items and trades | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html" aria-current="page">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html" aria-current="page">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="items-and-trades">Items and trades</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#trade-through-the-exchange">Trade through the exchange</a></li><li><a href="#count-one-trade-even-if-its-event-is-lost">Count one trade even if its event is lost</a></li><li><a href="#leave-a-note">Leave a note</a></li></ul></details></nav>
+<p>Think about who has each item before you write the choice. A display name helps the player. A full item type such as <code>Base.Bandage</code> identifies the kind of item in code.</p>
+<h2 id="trade-through-the-exchange">Trade through the exchange</h2>
+<p>In a Folk menu, the choice&#x27;s <code>ask</code> lists what the player gives and <code>give</code> lists what they receive. For a companion trade, read eligible items with <code>lf.inventory.list</code> and swap them with <code>lf.inventory.exchange</code>. Check for a committed receipt before giving credit.</p>
+<p>For an unrecruited member of your own household, choose <code>storage</code> explicitly. Use <code>&quot;resident&quot;</code>, <code>&quot;stash&quot;</code> or <code>&quot;both&quot;</code>. The last takes from the resident first and pays into the stash. Both people must be home for a stash trade, with at least one able to reach the unlocked stash. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/encounters.md#trade-with-a-household">Trade with a household</a> for a split payment and the cost of large trades.</p>
+<p>Choose a stable receipt key for each intended exchange. A receipt records its outcome. Keep the original request with that key in your story data. Read <code>lf.inventory.status</code> when you need to recover. A committed exchange must count once, even if its listener never ran.</p>
+<p>If a trade needs supplies, let the player bring them later. If you are adding a category for a scavenging expedition, register that separately with <code>lf.supplies.define</code>.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/encounters.md">Encounters and trades</a>, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/search-trips.md">Search expedition add-ons</a> and the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md#recover-after-a-missed-event-or-reload">receipt recovery example</a>.</p>
+<h2 id="count-one-trade-even-if-its-event-is-lost">Count one trade even if its event is lost</h2>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.bandage-trade&quot;</span>, name = <span class="s">&quot;A Bandage for a Pen&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Trade] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({
+    count = <span class="n">0</span>,
+    request = { receipt = <span class="s">&quot;bandage_for_pen&quot;</span>, toPerson = { <span class="s">&quot;Base.Bandage&quot;</span> }, toPlayer = { <span class="s">&quot;Base.Pen&quot;</span> } },
+}))
+
+<span class="k">local</span> <span class="k">function</span> countTrade()
+    <span class="k">if</span> saved.count &gt; <span class="n">0</span> <span class="k">or</span> <span class="f">lf.inventory.status</span>(saved.request.receipt) ~= <span class="s">&quot;committed&quot;</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    saved.count = saved.count + <span class="n">1</span>
+    print(<span class="s">&quot;[Trade] Count: &quot;</span> .. saved.count)
+<span class="k">end</span>
+
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, countTrade))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;inventory.transferred&quot;</span>, countTrade))
+<span class="k">local</span> ok, why = <span class="f">lf.interactions.define</span> {
+    name = <span class="s">&quot;swap&quot;</span>, label = <span class="s">&quot;Trade a bandage for a pen&quot;</span>,
+    available = <span class="k">function</span>(id)
+        <span class="k">return</span> saved.count == <span class="n">0</span> <span class="k">and</span> (<span class="k">not</span> saved.partner <span class="k">or</span> saved.partner == id)
+            <span class="k">and</span> <span class="f">lf.companions.get</span>(id) ~= <span class="k">nil</span>
+    <span class="k">end</span>,
+    run = <span class="k">function</span>(id)
+        countTrade()
+        <span class="k">if</span> saved.count &gt; <span class="n">0</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+        <span class="k">local</span> receipt, refusal = <span class="f">lf.inventory.exchange</span>(id, saved.request)
+        <span class="k">if</span> receipt <span class="k">or</span> refusal == <span class="s">&quot;pending&quot;</span> <span class="k">then</span> saved.partner = id <span class="k">end</span>
+        <span class="k">if</span> <span class="k">not</span> receipt <span class="k">then</span>
+            print(<span class="s">&quot;[Trade] &quot;</span> .. refusal)
+            <span class="k">return</span>
+        <span class="k">end</span>
+    <span class="k">end</span>,
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Trade] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
+<p>Carry a bandage, give a nearby companion a pen and choose the trade from their menu. Keep the pen loose in their main inventory. An unarmed companion may equip it as a weapon, which makes it ineligible. After the event, another click or the next load, the console reports one committed swap.</p>
+<h2 id="leave-a-note">Leave a note</h2>
+<p>This add-on places a note in the player&#x27;s inventory once. The player opens it with Inspect. The example saves the first recorded reading hour from <code>note.read</code> or reads it again on a later load.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.porch-letter&quot;</span>, name = <span class="s">&quot;The Porch Letter&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Porch Letter] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ delivered = <span class="k">false</span> }))
+<span class="k">local</span> ok, why = <span class="f">lf.notes.define</span> {
+    name = <span class="s">&quot;porch_letter&quot;</span>,
+    title = <span class="s">&quot;Under the porch&quot;</span>,
+    text = <span class="s">&quot;Jean,\n\nThe spare key is under the blue flowerpot.\n\nRuth&quot;</span>,
+    item = <span class="s">&quot;Base.LetterHandwritten&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Porch Letter] &quot;</span> .. tostring(why)) <span class="k">end</span>
+
+<span class="k">local</span> <span class="k">function</span> rememberReading()
+    <span class="k">local</span> hour = <span class="f">lf.notes.readAt</span>(<span class="s">&quot;porch_letter&quot;</span>)
+    <span class="k">if</span> hour <span class="k">then</span> saved.readHour = hour <span class="k">end</span>
+<span class="k">end</span>
+
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;note.read&quot;</span>, rememberReading))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
+    rememberReading()
+    <span class="k">if</span> saved.delivered <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">local</span> player = getSpecificPlayer(<span class="n">0</span>)
+    <span class="k">local</span> note = player <span class="k">and</span> <span class="f">lf.notes.create</span>(<span class="s">&quot;porch_letter&quot;</span>)
+    <span class="k">if</span> note <span class="k">and</span> player:getInventory():AddItem(note) <span class="k">then</span> saved.delivered = <span class="k">true</span> <span class="k">end</span>
+<span class="k">end</span>))</code></pre></figure>
+<p>To have a person carry the letter, put <code>{ note = &quot;porch_letter&quot; }</code> in their kit. A Folk choice can hand it over with <code>give = { { note = &quot;porch_letter&quot; } }</code>. An exchange can use the same list in <code>toPlayer</code>. The letter stays out of the ordinary stock shown by <code>lf.inventory.list</code>. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/notes.md">Notes and letters</a> for the two looks and the reading record.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="07-places.html">Places, clearing and protecting</a></p><p><span>Next</span> <a href="09-camp-work.html">Camp work, downtime and orders</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

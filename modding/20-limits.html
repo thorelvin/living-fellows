@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API limits | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html" aria-current="page">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html" aria-current="page">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="api-limits">API limits</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#names-and-text">Names and text</a></li><li><a href="#definitions">Definitions</a></li><li><a href="#people-places-and-actions">People, places and actions</a></li><li><a href="#saves-events-and-tasks">Saves, events and tasks</a></li></ul></details></nav>
+<p>The guide includes the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/limits.md">limits page</a> below.</p>
+<p>Display text counts UTF-8 bytes. A translated value must fit the same limit as plain text. Where a row says *units*, use Lua&#x27;s <code>#</code> on the string in the game. It counts UTF-16 code units. For example, <code>é</code> takes two UTF-8 bytes and one unit.</p>
+<p>A refused call gives its reason and, when available, the field path. See the <a href="18-reference.html">API reference</a> for individual fields and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md">Timing and recovery</a> for saved action records.</p>
+<h2 id="names-and-text">Names and text</h2>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Limit</th><th scope="col">What happens at the limit</th></tr></thead><tbody>
+<tr><td>Add-on ID</td><td>3 to 48 bytes</td><td>Registration refuses an ID outside the range.</td></tr>
+<tr><td>Local names and receipt keys</td><td>47 bytes</td><td>The call refuses the value.</td></tr>
+<tr><td>Translation key</td><td>160 bytes</td><td>The call refuses the key.</td></tr>
+<tr><td>Add-on display name</td><td>96 bytes</td><td>Registration refuses the name.</td></tr>
+<tr><td>Add-on version</td><td>Up to 32 units</td><td>A blank or oversized version is refused with <code>addon_version_invalid</code>.</td></tr>
+<tr><td>Private reason for sending a companion away</td><td>120 bytes</td><td><code>companions.sendAway</code> refuses a longer reason with <code>send_away_invalid</code>.</td></tr>
+<tr><td>Job, activity and Talk topic labels, given names and surnames</td><td>48 bytes</td><td>The definition or call using the text is refused.</td></tr>
+<tr><td>Dialogue text, choice labels and speech</td><td>189 bytes per line or choice</td><td>The definition or speech request is refused.</td></tr>
+<tr><td>Voice line and clean twin</td><td>189 bytes each</td><td>Registration refuses the line or clean twin.</td></tr>
+<tr><td>Voice arguments and length of each string</td><td>16 arguments, 189 units per string</td><td><code>voice.say</code> refuses the arguments with <code>voice_arguments_invalid</code>.</td></tr>
+<tr><td>Player thoughts</td><td>189 bytes</td><td>The thought is refused.</td></tr>
+<tr><td>Story start label and description</td><td>48 bytes for the label, 400 for the description</td><td>The definition is refused.</td></tr>
+<tr><td>Story outfit previews and clothing types</td><td>120 bytes per preview, 1 to 8 distinct player clothing types, 160 units per type</td><td>The definition is refused if either preview or the list is invalid. Use <code>Base</code> clothing for a story with a required house.</td></tr>
+<tr><td>Notebook title, body, giver and place</td><td>64, 400, 96 and 96 bytes respectively</td><td>The entry is refused.</td></tr>
+<tr><td>Paper note title and body</td><td>80 and 3,000 bytes respectively</td><td>The definition is refused.</td></tr>
+<tr><td>Voice definition data</td><td>Depth 5, 8,192 entries across pending voice definitions for an add-on</td><td>An oversized request is refused with <code>voice_limit_reached</code>.</td></tr>
+</tbody></table></div>
+<h2 id="definitions">Definitions</h2>
+<p>Use <code>lf.definitions.limits(&quot;groups&quot;)</code> for group sizes, kit capacity, available kinds, radii and registration limits. Use <code>lf.definitions.limits(&quot;dialogue&quot;)</code> for conversation sizes. The Talk topic label allows 48 UTF-8 bytes. Each spoken line and each answer label allows 189 bytes. Both calls return new tables without opening a world. The values describe the rules, so they stay the same as you register more definitions.</p>
+<p>Shared limits are applied when Living Fellows binds definitions in add-on ID order. Check <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/author-tools.md">definition results</a> when the world is ready.</p>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Limit</th><th scope="col">What happens at the limit</th></tr></thead><tbody>
+<tr><td>Saved timers per add-on and duration in game hours</td><td>32 timers, 1/60 to 8760 hours</td><td>A due timer holds its name until delivery or cancellation. Starting it again returns <code>timer_name_taken</code>.</td></tr>
+<tr><td>Named values per conversation</td><td>32</td><td>Opening or updating the conversation with too many values fails.</td></tr>
+<tr><td>Conversations per add-on</td><td>16</td><td>The next conversation is refused.</td></tr>
+<tr><td>Talk topics per add-on and worldwide</td><td>4 per add-on, 16 worldwide</td><td>At the add-on limit the definition is refused. At the world limit the conversation can bind with a refused Talk topic.</td></tr>
+<tr><td>Nodes, choices per node and lines per node</td><td>32 nodes, 8 choices, 4 lines</td><td>An oversized definition is refused.</td></tr>
+<tr><td>Interactions per add-on and worldwide</td><td>4 per add-on, 16 worldwide</td><td>The extra interaction is refused.</td></tr>
+<tr><td>Zombie targeting rules per add-on and worldwide</td><td>2 per add-on, 8 worldwide</td><td>The extra rule is refused.</td></tr>
+<tr><td>Orders, behaviors and timed actions, per kind per add-on and worldwide</td><td>4 per add-on, 16 worldwide for each kind</td><td>The extra definition is refused.</td></tr>
+<tr><td>Strange Folk definitions per add-on and worldwide</td><td>32 per add-on, 32 worldwide</td><td>The extra definition is refused.</td></tr>
+<tr><td>Search categories per add-on and worldwide</td><td>16 per add-on, 16 worldwide</td><td>The extra category is refused.</td></tr>
+<tr><td>Group definitions per add-on and worldwide</td><td>4 per add-on, 16 worldwide</td><td>The extra definition is refused.</td></tr>
+<tr><td>Members in a group or a story start</td><td>4 people</td><td>An oversized definition is refused.</td></tr>
+<tr><td>Other NPC kinds per add-on and worldwide</td><td>2 per add-on, 8 worldwide</td><td>The extra kind is refused.</td></tr>
+<tr><td>Story start definitions per add-on and worldwide</td><td>2 per add-on, 8 worldwide</td><td>The extra story start is refused.</td></tr>
+<tr><td>Paper note definitions per add-on and worldwide</td><td>64 per add-on, 256 worldwide</td><td>The extra definition is refused.</td></tr>
+<tr><td>Immediate definition refusals recorded per add-on</td><td>64</td><td>Later refusals still count toward the total. Read the reason when the call returns. Refusals during binding are recorded separately.</td></tr>
+<tr><td>Recruitment checks queued at registration per add-on</td><td>64 distinct keys</td><td><code>people.setCanRecruit</code> can replace an existing check. A new key is refused with <code>can_recruit_limit_reached</code>.</td></tr>
+<tr><td>Search items, room fragments and length per entry</td><td>64 items, 16 room fragments, 160 units per entry</td><td>The category is refused if a list or entry is too long.</td></tr>
+</tbody></table></div>
+<h2 id="people-places-and-actions">People, places and actions</h2>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Limit</th><th scope="col">What happens at the limit</th></tr></thead><tbody>
+<tr><td>Pending spawn requests per add-on and worldwide</td><td>2 per add-on, 4 worldwide</td><td>The next request is refused with <code>spawn_limit_reached</code>.</td></tr>
+<tr><td>Total companion population</td><td>16 by default</td><td>The spawn check counts living people, pending arrivals and stored actors. At the cap it refuses new requests with <code>companion_limit_reached</code>.</td></tr>
+<tr><td>Strangers waiting or present</td><td>4 shared across add-ons</td><td>The next stranger request is refused with <code>spawn_limit_reached</code>.</td></tr>
+<tr><td>Named people per add-on</td><td>64 recorded keys</td><td>A request with a new key is refused with <code>spawn_limit_reached</code>.</td></tr>
+<tr><td>Finished spawn requests worldwide</td><td>64 retained results</td><td>The oldest finished request is dropped. Named people can still be read by key.</td></tr>
+<tr><td>Spawn kit, clothes and body visuals</td><td>20 kit entries, 24 clothing entries, 8 body visuals</td><td>An oversized list refuses the request.</td></tr>
+<tr><td>Folk kit, line cues and lines per cue</td><td>8 kit entries, 16 cues, 4 lines per cue</td><td>An oversized list refuses the definition.</td></tr>
+<tr><td>Strange Folk story stage</td><td>64 bytes</td><td>Use a nonblank stage. <code>folk.setStage</code> refuses an invalid value with <code>folk_stage_invalid</code>.</td></tr>
+<tr><td>Folk route points and wait per stop</td><td>2 to 16 points, up to 600 seconds per stop</td><td>The definition is refused if the route exceeds the limits.</td></tr>
+<tr><td>Time to answer a rescue offer</td><td>15,000 milliseconds</td><td>One offer can be open across all add-ons. It expires without a reply.</td></tr>
+<tr><td>Distance of an assisted walk</td><td>1 to 12 tiles</td><td>Measure between the centres of the starting and destination squares. Both people need a clear straight path on one level, and room to turn towards it.</td></tr>
+<tr><td>Walks active at once</td><td>32 worldwide</td><td>Companion and story walks share the limit. The next walk returns <code>companion_busy</code> or <code>person_busy</code>.</td></tr>
+<tr><td>Stops per walking route and wait per stop</td><td>16 stops, 600 seconds per stop</td><td>The route is refused with <code>move_invalid</code>.</td></tr>
+<tr><td>Recent walk, scene and clear endings per add-on</td><td>32 for each action</td><td>Companion walks and story walks each have their own history. The oldest ending of that action is dropped.</td></tr>
+<tr><td>Scenes active at once, people and beats per scene</td><td>4 active, 4 people and 32 beats per scene</td><td>Another active scene is refused with <code>scene_limit_reached</code>. An oversized scene is refused with <code>scene_invalid</code>.</td></tr>
+<tr><td>Wait in a scene beat</td><td>0.5 to 60 seconds when supplied</td><td>A wait outside the range refuses the scene.</td></tr>
+<tr><td>Escort and standoff endings per kind per add-on and worldwide</td><td>32 of each per add-on, 320 combined worldwide</td><td>The oldest ending in the full set is dropped.</td></tr>
+<tr><td>Escort radius and duration</td><td>100 metres and 72 game hours</td><td>An oversized destination radius or time limit is refused.</td></tr>
+<tr><td>Standoff participants, exact demand and time to pay</td><td>4 people, 7 items, 10 to 60 seconds</td><td>A request outside these limits is refused.</td></tr>
+<tr><td>Story memories per companion per add-on</td><td>8</td><td>A new remark replaces the oldest one from the same add-on if full.</td></tr>
+<tr><td>Thought display and per-add-on cooldown</td><td>5,000 milliseconds global, 10,000 milliseconds per add-on</td><td>A thought during the wait is refused. Scene thoughts use the shared display wait.</td></tr>
+<tr><td>Wait after a successful <code>voice.say</code> per add-on</td><td>30,000 milliseconds</td><td>Another attempt during the wait can return <code>speech_cooldown</code>.</td></tr>
+<tr><td>Building search distance</td><td>Up to 500 metres to the nearest wall, also the default maximum</td><td>A greater <code>maxDistance</code> is refused with <code>place_invalid</code>.</td></tr>
+<tr><td>Prepared places per add-on and worldwide</td><td>32 named orders per add-on, 128 worldwide, including found and failed orders</td><td>A new name beyond either limit is refused with <code>prepare_limit_reached</code>. You can reuse a failed order&#x27;s name.</td></tr>
+<tr><td>Things per prepared place, bodies per place and items on each body</td><td>16 things, 3 bodies, 8 items per body</td><td>An oversized order is refused with <code>place_invalid</code>.</td></tr>
+<tr><td>Named zones per add-on</td><td>16</td><td>Inactive zones still count. Another name returns <code>zone_limit_reached</code>. Use <a href="18-reference.html#lfplacesstopzone"><code>lf.places.stopZone</code></a> to forget the hours and free the name.</td></tr>
+<tr><td>Watches per add-on, circle radius and box side</td><td>64 watches, radius 100 metres, side 200 metres</td><td>An extra watch or oversized area is refused.</td></tr>
+<tr><td>Clears per add-on per game day and clear radius</td><td>10 clears, radius 30 metres</td><td>The next clear or an oversized area is refused. Only one clear per add-on can run at a time.</td></tr>
+<tr><td>Active protections per add-on and worldwide</td><td>4 per add-on, 16 worldwide</td><td>The next protection is refused with <code>protect_limit_reached</code>.</td></tr>
+<tr><td>Protection openings, room doors and tracked parts</td><td>96 candidate openings, 8 room doors, 128 tracked parts</td><td>Too many candidate openings or room doors refuse the request. The scan leaves later openings alone when there is no room to track their parts.</td></tr>
+<tr><td>Protection lifetime</td><td>168 game hours</td><td>Protection expires. The player can trigger release sooner.</td></tr>
+<tr><td>Rooms waiting for their doors to open worldwide</td><td>16</td><td>The oldest remaining room hold opens to make room for another.</td></tr>
+<tr><td>Recent protection endings per add-on</td><td>32</td><td>The oldest session ending is dropped. A room hold can still be active.</td></tr>
+<tr><td>Exchange items per side, committed or pending receipts, rolled-back receipts and add-on receipt books</td><td>20 items per side, 64 committed or pending and 16 rolled back per add-on, 16 add-on books</td><td>An oversized exchange is refused. A full receipt book refuses new keys. The oldest rolled-back receipt makes room for another.</td></tr>
+<tr><td>Open and closed Notebook entries per add-on, and all entries worldwide</td><td>10 open and 20 closed per add-on, 300 worldwide</td><td>Extra open entries are refused. Closing an entry can evict the oldest closed entry of that add-on. At the world limit a new entry evicts the oldest closed entry if one exists.</td></tr>
+<tr><td>Steps in a Notebook entry</td><td>8</td><td>An oversized entry is refused.</td></tr>
+<tr><td>Camp jobs per kind and per add-on at once</td><td>Up to 3 per kind, 8 per add-on</td><td>The next job plan cannot enqueue until there is room.</td></tr>
+<tr><td>Camp jobs in one camp</td><td>64 by default</td><td>The camp refuses another job at its shared limit.</td></tr>
+<tr><td>Camp job target</td><td>Depth 2, 64 entries, 189 units per string key or value</td><td>An oversized target is refused with <code>job_plan_target_invalid</code>.</td></tr>
+<tr><td>Camp job planning and retry intervals</td><td>At least 30,000 milliseconds per supplied interval</td><td>A shorter interval refuses the definition. Omit <code>retryMs</code> to use the camp schedule.</td></tr>
+<tr><td>Steps in a camp job, pose or wait duration and downtime duration</td><td>16 steps, 30,000 milliseconds per pose or wait, 1,200,000 milliseconds for downtime</td><td>An oversized plan or activity duration is refused.</td></tr>
+</tbody></table></div>
+<h2 id="saves-events-and-tasks">Saves, events and tasks</h2>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Limit</th><th scope="col">What happens at the limit</th></tr></thead><tbody>
+<tr><td>Add-on save data</td><td>2,048 entries, depth 8</td><td>An oversized default is refused. An oversized capture keeps the last good value.</td></tr>
+<tr><td>Custom save section, combined save sections and depth</td><td>8,192 entries per section, 32,768 entries combined, depth 8</td><td>Choose a limit within these bounds for your section. An oversized capture keeps the previous section.</td></tr>
+<tr><td>String size in add-on save data</td><td>4,096 units per string key or value</td><td>The data is refused. A failed capture keeps the previous section.</td></tr>
+<tr><td>Queued events and deliveries per update</td><td>256 queued, up to 16 deliveries per update</td><td>A full queue drops the oldest entry other than <code>game.ready</code>. Remaining deliveries wait for a later update.</td></tr>
+<tr><td>Task interval</td><td>At least 250 milliseconds</td><td>A shorter interval is refused. Tasks share the available frame time.</td></tr>
+<tr><td>Scheduler frame time and slow callback threshold</td><td>3 milliseconds per frame by default, over 2 milliseconds counts as a slow callback</td><td>The scheduler checks time between calls and defers more work when it runs out. A running callback must return on its own.</td></tr>
+</tbody></table></div>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="19-troubleshooting.html">When it doesn&#x27;t work</a></p><p><span>Next</span> <a href="21-read-more.html">Read more</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

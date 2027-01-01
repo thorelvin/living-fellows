@@ -321,7 +321,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <p class="subtitle">A Survivor’s Guide to Knox County</p>
   <p class="divider">· · · ✚ · · ·</p>
   <p class="edition">Living Fellows — Project Zomboid Build 42.23.0 Stable</p>
-  <p class="version">Release 0.27.250 — First Edition, Thirty-Ninth Printing — You won't die... alone.</p>
+  <p class="version">Release 0.27.523 — First Edition, Fortieth Printing — You won't die... alone.</p>
 </div>
 
 <div class="callout callout-tip" style="margin-bottom:2rem;"><span class="callout-label">Note — </span>
@@ -338,7 +338,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <li><a href="#ch8_handover"><strong>Carry on after you die.</strong></a> The Handover starts a new survivor at camp or hands you a living recruit, and the camp keeps going.</li>
   <li><a href="#ch15_animals"><strong>Keep a working farm.</strong></a> Farmers tend chickens, cattle and sheep. The Chef can dry herbs and grain and put up sealed jars.</li>
 </ul>
-<p style="margin:0.7rem 0 0;">This printing covers the <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.250-pz42.23.0">0.27.250 source build</a>. See how to <a href="#ch15b_preserve">put the harvest by</a>, <a href="#ch5c_radio">call on a belt radio</a>, <a href="#ch17_forage">forage away from camp</a>, and <a href="#ch18_traders">trade with visitors</a>. <a href="#ch1">Installation</a> shows the available packages and their requirements.</p>
+<p style="margin:0.7rem 0 0;">New in this printing, for <strong>0.27.523</strong>: <a href="#ch6_squad">companions who fight for each other</a>, <a href="#ch8_tins">opening tins</a>, <a href="#ch8_broken_leg">helping someone with a broken leg</a>, <a href="#ch17_fill">filling the packs</a> on a Search trip, <a href="#ch14b_queue">jobs that try again by themselves</a>, <a href="#ch18_home">households at home</a> and <a href="#ch18d">stories from add-ons</a>. <a href="#ch1">Installation</a> shows the available packages and their requirements.</p>
 </div>
 
 <div class="callout callout-tip" style="margin-bottom:2rem;"><span class="callout-label">Note — </span>
@@ -421,6 +421,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
         <li><a href="#ch18b">Ch 18b: Contracts, Quests and Recruitment</a></li>
         <li><a href="#ch18c">Ch 18c: Strange Folk</a></li>
         <li><a href="#ch18c_new125">Otto and the roadside encounters</a></li>
+        <li><a href="#ch18d">Ch 18d: Stories from Add-ons</a></li>
       </ol>
     </li>
     <li><a href="#appendices">Appendices</a>
@@ -464,9 +465,9 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p>Living Fellows targets <strong>Project Zomboid 42.23.0 Stable</strong> in <strong>single-player</strong>. Expeditions, Send Home, Camp Pickup and Base Watch can use a second local view to keep a companion and the area around them loaded.</p>
 
 <h3>Install on Project Zomboid 42.23.0</h3>
-<p>This manual covers the <strong>0.27.250 source build</strong>. The published Windows installer is <strong>0.27.185</strong>. Check the <a href="https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339">Workshop Change Notes</a> for the Steam edition. To see which version your save is running, open <span class="menu">More → Support</span>.</p>
+<p>This manual covers <strong>0.27.523</strong>. The published Windows installer can be older; its version is in the name of the download. Check the <a href="https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339">Workshop Change Notes</a> for the Steam edition. To see which version your save is running, open <span class="menu">More → Support</span>.</p>
 <h4>Windows Standalone</h4>
-<p>Download the <a href="https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0">Windows standalone ZIP from GitHub Releases</a>. It includes the native bridge.</p>
+<p>Download the <a href="https://github.com/thorelvin/living-fellows/releases/latest">Windows standalone ZIP from GitHub Releases</a>. It includes the native bridge.</p>
 <ol class="steps">
   <li><span class="step-n">1</span>Extract the whole ZIP to a normal folder.</li>
   <li><span class="step-n">2</span>Close Project Zomboid. Open the extracted folder in File Explorer or Command Prompt and run <strong>Install.bat</strong>.</li>
@@ -480,7 +481,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <div class="callout callout-tip"><span class="callout-label">Note — </span>Releases before 0.27.102 used the mod ID <code>SurvivorCompanion</code>, and each save remembers the ID it was played with. Before you play such a save, select it under <span class="menu">Load</span>, open <span class="menu">More... → Choose Mods</span>, enable <strong>Living Fellows</strong> and clear the old entry if it is still listed. Companions, inventories and camp data load from the same world.</div>
 <h4>Steam Workshop</h4>
 <p>Subscribe to <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339">Living Fellows</a> and <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853">ZombieBuddy</a> <strong>2.3.3 or newer</strong>. Complete ZombieBuddy's one-time loader setup, enable both mods in the save, and approve the bridge if prompted.</p>
-<p>After updating either edition, fully quit and restart Project Zomboid so its Java bridge reloads. See the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.250-pz42.23.0/INSTALL.md">installation guide</a> for troubleshooting.</p>
+<p>After updating either edition, fully quit and restart Project Zomboid so its Java bridge reloads. See the <a href="https://github.com/thorelvin/living-fellows/blob/main/INSTALL.md">installation guide</a> for troubleshooting.</p>
 <div class="callout callout-tip"><span class="callout-label">Note — </span>Use <strong>one edition at a time</strong>. Both use the mod ID <code>LivingFellows</code>, and the game always loads a subscribed Workshop copy instead of a standalone one. While you are subscribed, <strong>Install.bat</strong> stops without changing anything and opens the Workshop page in Steam: unsubscribe, let Steam remove it, then run the installer again. If both copies load anyway, the game shows a <strong>Two copies installed</strong> notice; <span class="menu">Review</span> opens Support with both versions. To change method, unsubscribe on Steam or run <strong>Uninstall.bat</strong>.</div>
 
 <h3>A World That Remembers</h3>
@@ -563,7 +564,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 
 <h3>On-Screen Helpers</h3>
 <ul>
-  <li><strong>First-name labels</strong> above companions you can see (a sandbox option). Viewpoint's 3D mode hides these labels until you switch back to isometric view.</li>
+  <li><strong>First-name labels</strong> above your companions (a sandbox option), in the same colour as their voice lines. On your floor and within 20 tiles they stay visible when you look away or a wall is between you. Viewpoint's 3D mode hides these labels until you switch back to isometric view.</li>
   <li><strong>Minimap markers</strong> for your companions.</li>
   <li><strong>The base layout overlay</strong>, toggled with <kbd>Insert</kbd> (<a href="#ch11">Chapter 11</a>).</li>
   <li><strong>The Support page</strong> under <span class="menu">More → Support</span>: runtime health, leaked-action counters, and a report you can copy into a bug report.</li>
@@ -858,6 +859,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <h3 id="ch6_squad">Fighting as a Squad</h3>
 <p>Companions near each other on the same floor share out the zombies that can reach them. Every zombie gets one defender before any gets a second. A zombie on you, or on a companion it has grabbed, comes first, and a companion already fighting keeps its own zombie. What one of them sees counts for all of them, so a zombie only one can see still gets a defender.</p>
 <p>A free fighter can move to the far side of a zombie attacking a companion. The fighter checks where its body is facing before swinging past a friend. If the swing is blocked, it can step to a clear side, strike another zombie or use a shorter shove. A critically hurt, bleeding companion may dress the wound that bleeds fastest once there is a lull.</p>
+<p>A fit companion with nothing after it goes to a friend under attack. Companions no longer pull back from zombies that are on their way to somebody else. Several of them around one enemy make room for each other, and they finish off an enemy who is on the ground.</p>
 <p>Then the group decides whether to stand. A fit companion holds two zombies at once and a worn one holds one; <strong>Weapons Free</strong> adds one and <strong>Ranged Support</strong> takes one away. Only free, able companions count. One that is grabbed, in a car, exhausted, down, badly hurt or without a weapon it will use adds nothing, and one on Stay or Guard backs up only fights near its own spot. While the zombies in reach fit what the group can hold, it stands and fights. When they don't, it gives ground, still swinging. When far more are on the way, it pulls out together. Zombies still coming count for more the sooner they will arrive, and the group's choice holds for a moment instead of flipping back and forth.</p>
 <p>When the group pulls out, its fittest armed fighter nearest the zombies becomes the <strong>rear guard</strong>. It covers the others for up to three seconds and tells them to go, then follows. It stops covering at once if it is hurt, winded, surrounded or has two zombies on it. An unarmed or hurt companion never covers.</p>
 <p>When zombies come at the group through a doorway or up a staircase within 4 m of you, and there are at least as many of them as fighters, or the group has to give ground, followers take <strong>safe ground</strong>. They step into that doorway or onto that stair top in front of you, the nearest one at the front. They hold the landing or doorway close to you. They drop the spot when the group pulls out, when you move away, or once zombies are well inside. A companion forced out of the spot fights on without it.</p>
@@ -1018,6 +1020,9 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 
 <h3 id="ch8_meals">When They Eat</h3>
 <p>A companion starts a meal at <strong>70% hunger</strong> and drinks from 48% thirst. It eats safe fresh food first, then ordinary food that keeps, and saves insects, worms and condiments for a hunger emergency (82%). Spoiled or otherwise unsafe food stays where it is.</p>
+<h4 id="ch8_tins">Tins</h4>
+<p>When there is no better food, a hungry companion opens a tin with the game's own action. A tin with a ring pull needs no tool. For the others they use a can opener they carry, or borrow one from marked storage and put it back. A starving companion without one uses a knife at a table or counter. Tins without a label come after all other food, and dog food comes last. Dented tins and ration cans are left alone.</p>
+<p>A marked storage that is missing or isn't loaded doesn't stop the search: they go on to the next one. If someone is starving and finds nothing, <span class="menu">More &rarr; Support</span> has the reason in its copied report.</p>
 <p>On base duty, a meal carries on until hunger is <strong>below 30%</strong>, with a second or third item when one isn't enough. A fight still interrupts it, and new orders, leaving camp or joining an expedition end it.</p>
 <p>Followers wait for a proper stop. Once you have stood still for <strong>15 seconds</strong>, a follower on your floor and close to its place eats, drinks or tops up a bottle from what it carries or from a source within six tiles of you. When you move on, it stops. Getting into a car or walking off restarts the wait, and a companion sitting in a car doesn't hold up the others. In an emergency (hunger 82%, thirst 75%) none of that applies: it uses whatever it can reach near itself.</p>
 <p>An expedition crew doesn't stop for routine meals while it travels. At a stop it eats and drinks what it carries, and an emergency still comes first (<a href="#ch17">Chapter 17</a>).</p>
@@ -1046,6 +1051,15 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <li>A resident with the <strong>Medic</strong> job carries a stocked first aid kit when supplies are available, and on duty visits other residents who need care. A patient waits for them, and treats itself if the Medic stays busy or away too long. See <a href="#ch14_medic">Stocking the Medic's Kit</a> for what to leave on the medical shelf.</li>
   <li>A helper pinned down by nearby threats doesn't keep choosing an unsafe rescue, and a failed treatment says what stopped it.</li>
 </ul>
+
+<h4 id="ch8_broken_leg">A Broken Leg</h4>
+<p>Someone with a broken leg can't walk on their own. Splint the leg first. Then right-click them and choose <span class="menu">Carry</span> or <span class="menu">Help walk</span>. Both of you need empty hands.</p>
+<ul>
+  <li><strong>Help walk:</strong> right-click a nearby spot and choose <span class="menu">Walk here together</span>. Pick a clear spot in a straight line on the same floor, with room for you both. You can turn on the spot, so go around corners one stretch at a time.</li>
+  <li><strong>Carry:</strong> use this through doorways and on stairs. Line up before you step onto a staircase.</li>
+  <li>Choose <span class="menu">Set down</span> on clear, level ground.</li>
+</ul>
+<p>While they rest, your companions eat safe food, drink safe water and bandage a bleeding wound with what they carry. Without supplies of their own, they wait for you. They never fit their own splint.</p>
 
 <figure class="plate terminal-shot">
   <a href="assets/lf_photo_medical.webp" target="_blank" rel="noopener" title="Open full-size in-game screenshot"><img loading="lazy" decoding="async" src="assets/lf_photo_medical.webp" width="1280" height="720" alt="The game's health window titled Jill Kelvin's Health, listing Left Forearm and Upper Torso as bandaged, beside a cutaway view of the house with Jill and the player in the bedroom doorway."></a>
@@ -1762,7 +1776,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p>Draw a <strong>Sorting floor</strong> where you dump loot, then leave it to the camp. Residents on base duty, Quartermasters first, pick up what lies there in plain view and carry it to marked storage of its category by the shelf sorter's rules. Matching items from one tile travel together, up to <strong>twenty</strong> at a time within the worker's carrying limit, and each keeps its own condition and contents: food goes to Regular or Fresh food, logs to a log yard when one is marked, and valuables wait for marked Valuables storage. An item whose category has no marked storage stays on the floor; the sorting floor never fills General with it. Anything the game counts as trash goes to the nearest free tile of a marked <strong>Trash pile</strong> and is left there on the ground, where you can still pick through it.</p>
 <p>When an item can't be put away, the job waits and the Base panel says why: <em>No marked Tools storage; items remain on the sorting floor</em>, <em>Marked Tools storage is full</em>, or <em>No trash pile is marked</em>. When nothing of that kind, or no trash pile, is marked at all, a resident within earshot also says so once. An item a worker has no room for is set aside for half a minute while lighter ones go first. Items another job has reserved, quest items and things that belong to someone are left alone.</p>
 <p>A worker never drops an item from across the camp. If storage fills up or disappears while it carries something, it walks what is left of the stack back to its tile and puts it down there, or puts it down where it stands if it can't get back within half a minute. A paused pickup keeps its current cargo for retry. Cancelling an active sorting job can set its carried items down at the worker's feet. If the item is gone from its pack, because you took it or it was used up, the job lets it go. Each sorting floor and trash pile lies inside the camp and holds at most 256 tiles, and none may overlap another of either kind. A zone can't be removed while a worker is carrying an item from it or to it.</p>
-<p><strong>Camp overflow.</strong> When every matching shelf is full, residents put useful surplus on a marked Sorting Floor. Without one, the first resident who needs one marks a single one-tile Sorting Floor named <strong>Camp overflow</strong> on a reachable tile nearby, and the whole camp keeps using it. Floor sorting carries those items to storage once there is room. Remove the zone like any other when you have shelves to spare.</p>
+<p><strong>Camp overflow.</strong> When every matching shelf is full, residents put useful surplus on a marked Sorting Floor. Without one, or when it is full or out of reach, a <strong>Camp overflow</strong> grows beside the storage, up to nine squares. Doors and passages stay clear, and empty squares disappear as the pile shrinks. Only rubbish goes to a marked Trash Pile. Floor sorting carries those items to storage once there is room. Remove the zone like any other when you have shelves to spare.</p>
 
 <h3>Abandoning a Camp</h3>
 <p>To move, choose <span class="menu">Abandon camp</span> from the camp's right-click menu or at the end of <span class="menu">More → Base</span>, confirm, and set a new camp core. Running camp work is stopped. Anything a companion was carrying for the camp stays with it, and residents leave duty and stay where they stand. The camp's zones, storage marks and plans are removed; buildings and stored items stay in the world.</p>
@@ -2001,9 +2015,9 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <h3>Staffing and Shifts</h3>
 <p>Every resident is listed with their job and state: <em>on watch</em>, <em>available</em> or <em>off duty</em>. Select one to set their base job or start base duty (<a href="#ch14">Chapter 14</a>).</p>
 
-<h3>The Work Queue</h3>
-<p>The status lines count jobs pending, active and blocked, and planned construction is listed with its state and what it is <strong>blocked by</strong> (<a href="#ch13">Chapter 13</a>). A blocked job tries again on its own, waiting twice as long after each failure: 10 seconds, then 20, 40 and so on, up to ten minutes.</p>
-<p>The <strong>Blocked jobs</strong> section in <span class="menu">More &rarr; Base</span> names the worker and reason and shows when the next retry is due. Full storage for ordinary sorting retries after <strong>30 seconds</strong>. Other jobs can wait longer. Fix the shortage or clear the route, then use <span class="menu">Retry blocked job</span> to put the job back in line. <span class="menu">Cancel job</span> asks for confirmation. A paused stock transfer, cleaning job or dressing wash can keep its exact cargo or borrowed supplies for the same worker to use on retry.</p>
+<h3 id="ch14b_queue">The Work Queue</h3>
+<p>The status lines count jobs pending, active and blocked, and planned construction is listed with its state and what it is <strong>blocked by</strong> (<a href="#ch13">Chapter 13</a>). Blocked work needs no button from you: it tries again by itself.</p>
+<p>The <strong>Blocked jobs</strong> section in <span class="menu">More &rarr; Base</span> names the worker and the reason, and shows when the next try is due. Jobs that wait for supplies, storage space, daylight, weather or a free worker check every minute. Each failed try adds a minute to the wait, up to ten minutes, and progress resets it. Fix the shortage or clear the route, and the job carries on at the next check. <span class="menu">Cancel job</span> asks for confirmation. A paused stock transfer, cleaning job or dressing wash can keep its exact cargo or borrowed supplies for the same worker.</p>
 <div class="callout callout-warn"><span class="callout-label">Take care — </span>A cancel can be refused while a job can't safely stop, such as a Chef's pot still on the heat, or a carried item that can't be put back yet. The reason is shown; try again once it has settled.</div>
 
 <h3>Parked Cars and Generators</h3>
@@ -2668,6 +2682,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td><strong>Squad leader</strong></td><td>The member who gets the second view and leads the column</td></tr>
   <tr><td><strong>Task</strong></td><td>Scout an area, Search for supplies, Fish, Collect wood, Get fuel, Forage in the woods, Set trap line or Check trap line</td></tr>
   <tr><td><strong>Supplies</strong> (Search)</td><td>Food, Water, Medicine, Ammunition, Tools, Clothing, or Everything useful, and how many items</td></tr>
+  <tr><td id="ch17_fill"><strong>Fill packs before returning</strong> (Search)</td><td>Off at first. When it is on, the crew finds what you asked for, then picks up useful extras until their packs are full or it's time to head home. Trip presets remember it.</td></tr>
   <tr><td><strong>Destination</strong></td><td>Buildings, fishing shores, logging areas or known gas stations. Map selections can reach 1,000 tiles on foot or 5,000 by car. Nearby lists have their own search ranges. Trap lines use eligible woodland or the saved line.</td></tr>
   <tr><td><strong>Travel</strong></td><td>Walk via roads, Walk directly or Drive. Trap lines offer Walk and Drive. Fuel trips use Drive.</td></tr>
   <tr><td><strong>Parking area and vehicle</strong> (Drive car)</td><td>A marked ground-floor parking area and a usable car fully inside it</td></tr>
@@ -2822,7 +2837,12 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <div class="lore-pull"><span class="lore-label">Overheard — </span>Stop there. We don't trust strangers.<span class="who">— a household, at about 18 tiles</span></div>
 
 <h3>Approaching a Household</h3>
-<p>A household warns you twice: once at about 18 tiles, and again, more sharply, at about 10. Walking on past that is trespass. Pointing a weapon at them is worse. Don't take anything from a container on their ground: the household notices, and the theft is pinned on the exact item that went into your pockets.</p>
+<p>A household warns you twice: once at about 18 tiles, and again, more sharply, at about 10. Walking on past that is trespass. Pointing a weapon at them is worse: it counts at once, and again if you keep it up for five more seconds after "Lower your weapon!". Aiming with empty hands threatens nobody. Don't take anything from a container on their ground: the household notices, and the theft is pinned on the exact item that went into your pockets.</p>
+<p>Ask to be let in and you get an answer: they will, you have to lower your weapon first, or they don't trust you enough yet.</p>
+
+<h3 id="ch18_home">A Household at Home</h3>
+<p>People in a household live in the whole house. They spread out over the rooms, sit down to eat, read, talk and rest, and whoever is on watch walks through the house. With a hammer, planks and nails they board up the windows they can reach. Their own house has no live burglar alarm. Households remember each other, and what they think of each other stays after a reload.</p>
+<p>Strangers, families and bandits don't show through walls. They appear when you could see them.</p>
 
 <h3>Standing</h3>
 <p>Each household holds you somewhere between −100 and +100. A new household starts <strong>Wary</strong>, at −20.</p>
@@ -2889,7 +2909,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p>Households live their own lives. Their members are family, friends, partners, strangers or rivals to one another. A household can fall into a supply collapse, an illness or an internal dispute, and it mourns its dead. Several households also hear of each other, and the Factions page passes on their news.</p>
 
 <h3 id="ch18_bandits">Bandits</h3>
-<p>Bandit camps can appear from day four, with at least ten days between new camps. Their people guard and patrol the area. If they challenge you, lower your weapon and back away quietly before they demand a toll. Your companions hold fire while you decide.</p>
+<p>Bandit camps can appear from day four, with at least ten days between new camps. A new world allows up to three at once. In a game you are already playing, <span class="menu">New bandit camps</span> in <a href="#appB_mod">Mod Options</a> gives you none, fewer or more. Their people guard and patrol the area. If they challenge you, lower your weapon and back away quietly before they demand a toll. Your companions hold fire while you decide.</p>
 <p>If they name a toll, open <span class="menu">Bandits</span> in the context menu. <span class="menu">Hand over: …</span> puts the named goods on the ground. Back away so a collector can take them. Picking them back up before collection counts as refusing. <span class="menu">Refuse</span> starts a fight. A final survivor who surrenders can be released with <span class="menu">Let them go</span> or held with <span class="menu">Take them prisoner</span>. After twelve game hours, you can ask a prisoner to join. They start to leave after two days.</p>
 <p>Nearby bandits can take supplies from households. After a collection, an affected household may offer <strong>Deal with the camp</strong>, mark it on your map and reward you if you end the threat. Bandits can also scout your camp by day. Listen for companions calling out the scout's direction. After scouting, a night raid while you are near camp can target your marked food and medical supplies. The <a href="#ch14_alarm">camp alarm</a> responds to visible hostiles.</p>
 <div class="lore-pull"><span class="lore-label">Overheard — </span>Hold it. Leave now and you keep what you have.<span class="who">— a bandit</span></div>
@@ -2990,7 +3010,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <!-- CH 18c -->
 <h2 class="chapter" id="ch18c"><img class="ico" src="https://pzwiki.net/w/images/4/43/Map.png" alt="">Chapter 18c: Strange Folk<span class="stage stage-end">Strangers</span> <a href="#toc" class="ch-top">&uarr; Contents</a></h2>
 
-<div class="callout callout-tip"><span class="callout-label">Note — </span>Release 0.27.250 uses native bridge protocol <code>42.22-isocompanion-41</code>; <span class="menu">More → Support</span> reports an older or mismatched bridge.</div>
+<div class="callout callout-tip"><span class="callout-label">Note — </span>Release 0.27.523 uses native bridge protocol <code>42.22-isocompanion-45</code>; <span class="menu">More → Support</span> reports an older or mismatched bridge.</div>
 
 <p>Not every stranger is a household looking for supplies. More than eighty hand-made characters live in Knox County: a butcher with a back room, a deputy still running her checkpoint, a grandmother guarding a child's bedroom with a broken bottle, a man who smeared himself in the dead so they'd leave him alone. Each one is a one-off with their own rules, voice and ending. They use the same standing, trade, combat, navigation and recruitment rules as other survivors, and their animals are real Build 42 animals with names that survive saves.</p>
 
@@ -3162,6 +3182,19 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <div class="lore-pull"><span class="lore-label">Overheard — </span>Ten rabbits. Ten names. You'll learn them, or you'll leave.<span class="who">— Ranger June Whitlock</span></div>
 
 <!-- ═══ APPENDICES ═══ -->
+<!-- CH 18d -->
+<h2 class="chapter" id="ch18d"><img class="ico" src="https://pzwiki.net/w/images/9/95/Notebook.png" alt="">Chapter 18d: Stories from Add-ons<span class="stage stage-end">Strangers</span> <a href="#toc" class="ch-top">&uarr; Contents</a></h2>
+
+<p>Other authors can add their own people, households, bandit camps and stories to Living Fellows. An add-on is a mod of its own: enable it beside Living Fellows, for the save too.</p>
+<ul>
+  <li><strong>Choosing a story.</strong> In Solo, choose a story beside your starting location, or keep Normal play. You see who would join you and which camp features the story turns off. If setup can't offer it, a brand-new world asks you instead. Your Sandbox settings always come first.</li>
+  <li><strong>Notebook.</strong> When someone in a story asks something of you, <span class="menu">More &rarr; Notebook</span> keeps it, with the steps and sometimes a place to find on the map. You can let a note go.</li>
+  <li><strong>Notes and letters.</strong> Some stories leave paper for you to read. Companions leave unread notes in place, and keep the ones they carry for you.</li>
+  <li><strong>Is it working?</strong> <span class="menu">More &rarr; Support</span> lists your add-ons and says if one is off or needs a newer Living Fellows.</li>
+  <li><strong>Removing one.</strong> The people who joined you stay. Notes keep their text.</li>
+</ul>
+<p>Want to write your own? The <a href="https://thorelvin.github.io/living-fellows/modding/">modding guide</a> starts with a first add-on in ten minutes.</p>
+
 <div class="part-header" id="appendices">
   <img class="ico-lg" src="https://pzwiki.net/w/images/9/95/Notebook.png" alt="">
   <p class="part-label">Appendices</p>
@@ -3201,7 +3234,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td>Maximum new households near you</td><td>0–12</td><td>3</td><td>Counts households within 300 metres of you or your nearby camp. Up to twelve can live across the map.</td></tr>
   <tr><td>Spawn bandit camps</td><td>on / off</td><td>on</td><td>Whether bandit camps appear, from day four</td></tr>
   <tr><td>Bandit camp daily spawn chance</td><td>0–100%</td><td>10%</td><td>Checked on eligible days, at least ten days apart. Existing saves keep their setting.</td></tr>
-  <tr><td>Maximum bandit camps</td><td>0–3</td><td>1</td><td>Stops new camps at this count</td></tr>
+  <tr><td>Maximum bandit camps</td><td>0–3</td><td>3</td><td>Stops new camps at this count</td></tr>
   <tr><td>Companion menu opacity</td><td>0.25–0.85</td><td>0.66</td><td>Panel background opacity</td></tr>
   <tr><td>Show companion first names</td><td>on / off</td><td>on</td><td>Name labels above recruited companions you can see; never through walls</td></tr>
   <tr><td>Companions keep private diaries</td><td>on / off</td><td>on</td><td>Whether some companions write diaries</td></tr>
@@ -3233,7 +3266,8 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td>Terminal movement lamp</td><td>Flash, Steady, Off</td><td>Flash</td><td>Shows approaching threats while you recover a locked computer. Flash is capped at three flashes a second, Steady changes brightness, and Off hides the lamp and its ticks.</td></tr>
   <tr><td>Bandits NPC compatibility</td><td>on / off</td><td>on</td><td>Two-way combat with Bandits2 when that mod is enabled. Off keeps the identity safeguards but drops the combat integration.</td></tr>
   <tr><td>A-Life NPC compatibility</td><td>on / off</td><td>on</td><td>Two-way combat with Project A-Life. Companions share your faction reputation; independent Living Fellows people keep their own. Off keeps the identity safeguards. A-Life and Bandits together are not supported.</td></tr>
-  <tr><td>Speech colours</td><td>Speaker colours, White text</td><td>Speaker colours</td><td>Each Living Fellows person speaks in their own soft colour, kept through recruitment and reloads. White text turns it off. Name tags keep their colours, and the change applies to new lines.</td></tr>
+  <tr><td>Speech colours</td><td>Speaker colours, White text</td><td>Speaker colours</td><td>Each Living Fellows person speaks in their own soft colour, kept through recruitment and reloads. White text turns it off. Name tags follow the same choice, and the change applies to new lines.</td></tr>
+  <tr><td>New bandit camps</td><td>As set in the world, None, Fewer, More</td><td>As set in the world</td><td>How often new bandit camps appear. Camps that already exist stay.</td></tr>
   <tr><td>Show tips</td><td>on / off</td><td>on</td><td>The First steps card, control pointers and occasional teaching lines (<a href="#ch2_first">Chapter 2</a>). Every feature stays available with tips off.</td></tr>
   <tr><td>Show tips again</td><td>button</td><td>—</td><td>Forgets the tips seen on this computer and turns tips back on. World progress and encounters are kept.</td></tr>
 </table>
@@ -3506,7 +3540,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p><span class="k">Stock per resident</span>: food 3 · water 2 · medical 1 · construction 2 · ammunition 6 per guard.</p>
 <p><span class="k">Roles needed</span>: guard and builder (Carpenter) at 2 residents · medic at 3 · quartermaster at 4 · farmer with a farm area.</p>
 <p><span class="k">Defence</span>: Rotating watch · Role based · All hands. <span class="k">Workload</span>: Essential · Balanced · Continuous.</p>
-<p><span class="k">Blocked jobs</span>: pause and retry automatically; after repeated failures, every three minutes. Retry or Cancel remains available. <span class="k">Base Watch</span> keeps camp loaded while you travel.</p>
+<p><span class="k">Blocked jobs</span> try again by themselves. You can still cancel them. <span class="k">Base Watch</span> keeps camp loaded while you travel.</p>
 <p><span class="k">Sorting floor</span>: drop loot there for marked storage; trash goes to a Trash pile.</p>
 <p><span class="k">Camp alarm</span>: a quiet word for one or two zombies; a shout for three or more wakes sleepers in earshot; eight or more, everyone to the Rally area.</p>
 <p class="tbl-note">Ch 11, 14b, 14c</p>
@@ -3564,7 +3598,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <!-- CARD END -->
 
 <div class="page-footer">
-  Field Manual — Living Fellows &nbsp;·&nbsp; Project Zomboid Build 42.23.0 Stable &nbsp;·&nbsp; Release 0.27.250 &nbsp;·&nbsp; First Edition, Thirty-Ninth Printing &nbsp;·&nbsp; ✚ You won't die... alone. ✚
+  Field Manual — Living Fellows &nbsp;·&nbsp; Project Zomboid Build 42.23.0 Stable &nbsp;·&nbsp; Release 0.27.523 &nbsp;·&nbsp; First Edition, Fortieth Printing &nbsp;·&nbsp; ✚ You won't die... alone. ✚
 </div>
 <script>
 (function () {

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lines, conversations and scenes | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html" aria-current="page">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html" aria-current="page">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="lines-conversations-and-scenes">Lines, conversations and scenes</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#give-the-player-a-choice">Give the player a choice</a></li><li><a href="#play-several-lines-in-order">Play several lines in order</a></li><li><a href="#ask-about-the-creek">Ask about the creek</a></li><li><a href="#finish-a-scene-after-a-break">Finish a scene after a break</a></li></ul></details></nav>
+<div class="scroll"><table><thead><tr><th scope="col">When you want</th><th scope="col">Use</th></tr></thead><tbody>
+<tr><td>A conversation with choices</td><td><code>lf.dialogue.define</code>, then a Talk topic or <code>lf.dialogue.open</code></td></tr>
+<tr><td>One action in a person&#x27;s menu</td><td><code>lf.interactions.define</code></td></tr>
+<tr><td>One line from a person you know</td><td><code>lf.people.say</code></td></tr>
+<tr><td>A pool of lines for the same cue</td><td><code>lf.voice.extend</code> for a <a href="18-reference.html#topics">built-in topic</a>, or <code>lf.voice.define</code> and <code>lf.voice.say</code> for your own</td></tr>
+<tr><td>Several people speaking in turn</td><td><code>lf.people.playScene</code></td></tr>
+<tr><td>A remark a companion can tell later</td><td><code>lf.companions.remember</code></td></tr>
+</tbody></table></div>
+<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/style.md">writing rules</a> for player-facing labels and lines. If a speaker is busy or still showing another line, let the next ordinary cue offer another chance.</p>
+<h2 id="give-the-player-a-choice">Give the player a choice</h2>
+<p>Define a conversation at file load. Each node shows text and offers choices that lead to another node or close the window. Record a decision in the choice&#x27;s <code>run</code> function and return <code>true</code> to continue. The player can close the window without choosing.</p>
+<p>For a line like “You brought {count} of {total}, {name}.”, supply the three entries in <code>values(id)</code>. Each conversation can use up to 32 named values. To update what the speaker says next, a choice can return <code>true, { count = 4 }</code>. To explain a locked choice, let <code>available(id)</code> return <code>false</code> and a short reason. Returning <code>false</code> alone hides it. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/conversations.md">Conversations</a>.</p>
+<p>For a member of <a href="10-groups.html">your household</a>, set <code>dialogue</code> to the conversation&#x27;s name. The extra menu choice uses your topic label, or the resident&#x27;s name if you omit the topic. If both choices would say “Talk to Cal Price”, the extra one reads “Story – Talk to Cal Price”.</p>
+<h2 id="play-several-lines-in-order">Play several lines in order</h2>
+<p>Use <code>lf.people.playScene</code> when several lines should follow one another. Give each speaker a role and each line a beat, meaning one step in the sequence. A player beat is a thought. Danger, a new order or the player&#x27;s Talk can stop a scene. The result has the reason and the number of the last beat played. Save the next number and pass it as <code>from</code> to carry on there.</p>
+<p>Bring the people close before you start. A companion on a route or following the player&#x27;s Move here order gives <code>person_busy</code>. Once the scene starts, the participants hold their positions and resume their orders afterwards. The first beat waits for them to settle, up to four seconds.</p>
+<p>Use <code>lf.companions.remember</code> for a short remark from a recruited companion. The journal shows it, and the companion can tell it when the player asks what they remember.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/conversations.md">Conversations</a> and the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/people.md#play-a-scene">tested scene example</a>.</p>
+<h2 id="ask-about-the-creek">Ask about the creek</h2>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.creek&quot;</span>, name = <span class="s">&quot;The Creek Road&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Creek] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ asked = <span class="k">false</span> }))
+<span class="k">local</span> ok, why = <span class="f">lf.dialogue.define</span> {
+    name = <span class="s">&quot;creek&quot;</span>, start = <span class="s">&quot;road&quot;</span>,
+    topic = { label = <span class="s">&quot;Ask about the creek&quot;</span>, under = <span class="s">&quot;get_to_know&quot;</span> },
+    nodes = {
+        road = {
+            text = <span class="s">&quot;The creek washed out the road.&quot;</span>,
+            choices = {
+                { label = <span class="s">&quot;Is there another way?&quot;</span>, next = <span class="s">&quot;bridge&quot;</span>, run = <span class="k">function</span>()
+                    saved.asked = <span class="k">true</span>
+                    <span class="k">return</span> <span class="k">true</span>
+                <span class="k">end</span> },
+                { label = <span class="s">&quot;I&#x27;ll stay here.&quot;</span>, close = <span class="k">true</span> },
+            },
+        },
+        bridge = {
+            text = <span class="s">&quot;Try the footbridge by the mill.&quot;</span>,
+            choices = { { label = <span class="s">&quot;Thanks.&quot;</span>, close = <span class="k">true</span> } },
+        },
+    },
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Creek] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
+<p>Change the place and the replies first. Start the topic from a nearby companion&#x27;s Talk tab and ask for another way to see the footbridge reply and save the choice. Closing the window or choosing to stay leaves the saved value as it was.</p>
+<p>To translate the topic label, set <code>label = { translate = &quot;UI_YourName_AskCreek&quot; }</code> in <code>topic</code>. In <code>42/media/lua/shared/Translate/EN/UI.json</code>, put the English text under the same key.</p>
+<figure class="code"><figcaption>JSON</figcaption><pre tabindex="0"><code>{
+    &quot;UI_YourName_AskCreek&quot;: &quot;Ask about the creek&quot;
+}</code></pre></figure>
+<h2 id="finish-a-scene-after-a-break">Finish a scene after a break</h2>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.gate&quot;</span>, name = <span class="s">&quot;The Open Gate&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Gate] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ nextBeat = <span class="n">1</span>, done = <span class="k">false</span> }))
+<span class="k">local</span> beats = {
+    { who = <span class="s">&quot;first&quot;</span>, say = <span class="s">&quot;The back gate is open.&quot;</span> },
+    { who = <span class="s">&quot;second&quot;</span>, say = <span class="s">&quot;I&#x27;ll shut it before dark.&quot;</span> },
+}
+<span class="k">local</span> running
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>() running = <span class="k">nil</span> <span class="k">end</span>))
+
+<span class="k">local</span> ok, why = <span class="f">lf.interactions.define</span> {
+    name = <span class="s">&quot;gate&quot;</span>, label = <span class="s">&quot;Ask about the gate&quot;</span>,
+    available = <span class="k">function</span>() <span class="k">return</span> <span class="k">not</span> saved.done <span class="k">and</span> <span class="k">not</span> running <span class="k">end</span>,
+    run = <span class="k">function</span>(id)
+        <span class="k">local</span> other
+        <span class="k">for</span> _, candidate <span class="k">in</span> ipairs(<span class="f">lf.companions.list</span>()) <span class="k">do</span>
+            <span class="k">if</span> candidate ~= id <span class="k">then</span>
+                other = candidate
+                <span class="k">break</span>
+            <span class="k">end</span>
+        <span class="k">end</span>
+        <span class="k">if</span> <span class="k">not</span> other <span class="k">then</span>
+            print(<span class="s">&quot;[Gate] Bring two companions.&quot;</span>)
+            <span class="k">return</span>
+        <span class="k">end</span>
+        <span class="k">local</span> handle, refusal = <span class="f">lf.people.playScene</span>({
+            people = { first = id, second = other }, beats = beats, from = saved.nextBeat,
+        }, <span class="k">function</span>(result)
+            running = <span class="k">nil</span>
+            saved.nextBeat = result.beat + <span class="n">1</span>
+            saved.done = saved.nextBeat &gt; #beats
+            <span class="k">if</span> result.reason <span class="k">then</span> print(<span class="s">&quot;[Gate] &quot;</span> .. result.reason) <span class="k">end</span>
+        <span class="k">end</span>)
+        <span class="k">if</span> <span class="k">not</span> handle <span class="k">then</span>
+            print(<span class="s">&quot;[Gate] &quot;</span> .. refusal)
+            <span class="k">return</span>
+        <span class="k">end</span>
+        running = handle
+    <span class="k">end</span>,
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Gate] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
+<p>Change the two lines first. Bring two companions close and choose the gate action from the first speaker&#x27;s menu. If it stops after the first line, use the same menu again when it is safe to hear the second line.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="04-people.html">People in a story</a></p><p><span>Next</span> <a href="06-moving.html">Walking together</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recipes from Project Zomboid | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html" aria-current="page">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html" aria-current="page">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="recipes-from-project-zomboid">Recipes from Project Zomboid</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#radio">Radio</a></li><li><a href="#television">Television</a></li><li><a href="#sounds">Sounds</a></li><li><a href="#a-small-test-horde">A small test horde</a></li><li><a href="#lead-zombies-with-a-noise">Lead zombies with a noise</a></li><li><a href="#find-zombies-near-a-spot">Find zombies near a spot</a></li><li><a href="#notice-when-a-zombie-dies">Notice when a zombie dies</a></li><li><a href="#a-test-vehicle">A test vehicle</a></li><li><a href="#loot">Loot</a></li><li><a href="#map-marks">Map marks</a></li></ul></details></nav>
+<p>Use the Living Fellows API when it has a call for what you need. These recipes use Lua calls from Project Zomboid Build 42.23.0. A game update can change them without a new Living Fellows API version. Try the recipes in a disposable save on the build you support.</p>
+<h2 id="radio">Radio</h2>
+<p>Pass a radio object with <code>getDeviceData()</code>, such as the object from a player interaction. Read its tuned channel after the player has used the game&#x27;s controls. Frequency is in kilohertz, so pass <code>88000</code> for 88 MHz. A true result means the radio is on that channel and switched on.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> tunedRadio(radio, frequency)
+    <span class="k">local</span> data = radio <span class="k">and</span> radio:getDeviceData()
+    <span class="k">return</span> data ~= <span class="k">nil</span> <span class="k">and</span> <span class="k">not</span> data:getIsTelevision()
+        <span class="k">and</span> data:getIsTurnedOn() <span class="k">and</span> data:getChannel() == frequency
+<span class="k">end</span></code></pre></figure>
+<p>The game&#x27;s radio window reads the device state in <code>ISRadioWindow.lua</code> and <code>RWMGeneral.lua</code>. Use the stock tuning action for a change to the device.</p>
+<h2 id="television">Television</h2>
+<p>Pass the television object the player chose. A TV can be on without playing recorded media. Check playback if the story depends on a tape being in use, and keep the game&#x27;s own controls for starting it.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> playingTape(television)
+    <span class="k">local</span> data = television <span class="k">and</span> television:getDeviceData()
+    <span class="k">return</span> data ~= <span class="k">nil</span> <span class="k">and</span> data:getIsTelevision()
+        <span class="k">and</span> data:getIsTurnedOn() <span class="k">and</span> data:isPlayingMedia()
+<span class="k">end</span></code></pre></figure>
+<p>The stock device action distinguishes televisions in <code>ISRadioAction.lua</code>. The media panel reads playback in <code>RWMMedia.lua</code>.</p>
+<h2 id="sounds">Sounds</h2>
+<p>Play a sound from the player while an action runs. The sound name must exist in the game&#x27;s sound definitions. This recipe plays audio from the player&#x27;s emitter. The game uses a separate world-sound system for noises zombies can react to.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> playRummage(player)
+    <span class="k">if</span> <span class="k">not</span> player <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">return</span> player:getEmitter():playSound(<span class="s">&quot;RummageInInventory&quot;</span>)
+<span class="k">end</span></code></pre></figure>
+<p>Keep the handle returned by <code>playRummage</code>. The sound loops. When the action ends or is cancelled, call <code>player:getEmitter():stopSound(handle)</code> if the handle is present and nonzero.</p>
+<p>The game&#x27;s inventory transfer action plays the same sound in <code>ISInventoryTransferAction.lua</code>.</p>
+<h2 id="a-small-test-horde">A small test horde</h2>
+<p>Pick one known open outdoor ground square away from the player in a throwaway save. Use whole-number world coordinates. Call this once from your test command. The game creates up to three zombies and controls how they move.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> spawnTestHorde(x, y)
+    <span class="k">local</span> cell = getCell()
+    <span class="k">local</span> square = cell <span class="k">and</span> cell:getGridSquare(x, y, <span class="n">0</span>)
+    <span class="k">if</span> <span class="k">not</span> square <span class="k">or</span> <span class="k">not</span> square:isOutside() <span class="k">or</span> <span class="k">not</span> square:isFree(<span class="k">false</span>) <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">return</span> addZombiesInOutfit(x, y, <span class="n">0</span>, <span class="n">3</span>, <span class="k">nil</span>, <span class="n">50</span>)
+<span class="k">end</span></code></pre></figure>
+<p>The stock <code>FenrisScenario.lua</code> uses the six-argument spawn call. For a story, store that the one-time trigger fired so entering the area again cannot start a second horde.</p>
+<h2 id="lead-zombies-with-a-noise">Lead zombies with a noise</h2>
+<p>Make a noise at a ground-level point. The first number after the coordinates is the floor. The last two are how far the noise reaches, in tiles, and how loud it is. The player hears nothing, so play a sound as well if they should notice.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> makeNoise(player, x, y)
+    <span class="k">if</span> <span class="k">not</span> player <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    addSound(player, x, y, <span class="n">0</span>, <span class="n">40</span>, <span class="n">40</span>)
+<span class="k">end</span></code></pre></figure>
+<p>A zombie that hears the noise may walk towards it. The game chooses who reacts and the way they walk. A zombie that already sees someone may ignore it. The game&#x27;s own tutorial draws zombies the same way in <code>Steps.lua</code>.</p>
+<h2 id="find-zombies-near-a-spot">Find zombies near a spot</h2>
+<p>Pass a point and a distance in tiles. The answer is a list of living zombies on every floor. It only covers the area the game has loaded around the player, so an empty list doesn&#x27;t prove a distant place is safe.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> zombiesNear(x, y, radius)
+    <span class="k">local</span> found = {}
+    <span class="k">local</span> cell = getCell()
+    <span class="k">local</span> zombies = cell <span class="k">and</span> cell:getZombieList()
+    <span class="k">if</span> <span class="k">not</span> zombies <span class="k">then</span> <span class="k">return</span> found <span class="k">end</span>
+    <span class="k">for</span> index = <span class="n">0</span>, zombies:size() - <span class="n">1</span> <span class="k">do</span>
+        <span class="k">local</span> zombie = zombies:get(index)
+        <span class="k">local</span> dx, dy = zombie:getX() - x, zombie:getY() - y
+        <span class="k">if</span> <span class="k">not</span> zombie:isDead() <span class="k">and</span> dx * dx + dy * dy &lt;= radius * radius <span class="k">then</span>
+            found[#found + <span class="n">1</span>] = zombie
+        <span class="k">end</span>
+    <span class="k">end</span>
+    <span class="k">return</span> found
+<span class="k">end</span></code></pre></figure>
+<p>Call this when something happens, such as the player reaching a place. Don&#x27;t call it on every tick. Some mods use zombie bodies for their people, so check for <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> before you treat the result as enemies.</p>
+<h2 id="notice-when-a-zombie-dies">Notice when a zombie dies</h2>
+<p>Pass a zombie you just found or created and a function to call once when it dies. Keep the function you get back and call it to stop waiting.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> watchForDeath(zombie, onDeath)
+    <span class="k">local</span> <span class="k">function</span> died(body)
+        <span class="k">if</span> body ~= zombie <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+        Events.OnZombieDead.Remove(died)
+        onDeath(body)
+    <span class="k">end</span>
+    Events.OnZombieDead.Add(died)
+    <span class="k">return</span> <span class="k">function</span>() Events.OnZombieDead.Remove(died) <span class="k">end</span>
+<span class="k">end</span></code></pre></figure>
+<p>The wait ends when the player quits. The game can also unload a zombie and use the same object for another one later. Stop waiting when the player leaves the area, and save your story&#x27;s progress yourself. To react to every zombie, add your function to <code>Events.OnZombieDead</code> directly.</p>
+<h2 id="a-test-vehicle">A test vehicle</h2>
+<p>In a disposable save, choose a loaded outdoor ground square with enough open room for an SUV. Use whole-number coordinates. The square check is small. You still need to choose a location with space around it. Call this once from your test command and check the returned vehicle.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> spawnTestCar(x, y)
+    <span class="k">local</span> cell = getCell()
+    <span class="k">local</span> square = cell <span class="k">and</span> cell:getGridSquare(x, y, <span class="n">0</span>)
+    <span class="k">if</span> <span class="k">not</span> square <span class="k">or</span> <span class="k">not</span> square:isOutside() <span class="k">or</span> <span class="k">not</span> square:isFree(<span class="k">false</span>) <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">return</span> addVehicleDebug(<span class="s">&quot;Base.SUV&quot;</span>, IsoDirections.N, <span class="k">nil</span>, square)
+<span class="k">end</span></code></pre></figure>
+<p>The stock <code>FenrisScenario.lua</code> uses <code>addVehicleDebug</code> with the same model. For a story involving an existing vehicle, use the game&#x27;s normal vehicle actions for entry and use.</p>
+<h2 id="loot">Loot</h2>
+<p>Put this block in your add-on&#x27;s <code>server</code> Lua folder. Replace <code>YourName.FieldDressing</code> with the full type of an item you defined in a game item script. This adds an item and a weight to one stock loot list before the game reads it. The weight affects the chance of finding the item.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code>Events.OnPreDistributionMerge.Add(<span class="k">function</span>()
+    <span class="k">local</span> lists = ProceduralDistributions <span class="k">and</span> ProceduralDistributions.list
+    <span class="k">local</span> clinic = lists <span class="k">and</span> lists.MedicalClinicDrugs
+    <span class="k">local</span> items = clinic <span class="k">and</span> clinic.items
+    <span class="k">if</span> <span class="k">not</span> items <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+
+    <span class="k">local</span> item = <span class="s">&quot;YourName.FieldDressing&quot;</span>
+    <span class="k">for</span> index = <span class="n">1</span>, #items, <span class="n">2</span> <span class="k">do</span>
+        <span class="k">if</span> items[index] == item <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">end</span>
+    items[#items + <span class="n">1</span>] = item
+    items[#items + <span class="n">1</span>] = <span class="n">2</span>
+<span class="k">end</span>)</code></pre></figure>
+<p>Check containers the game is filling for the first time. <code>SuburbsDistributions.lua</code> shows the pre-merge event and <code>ProceduralDistributions.lua</code> contains the clinic list.</p>
+<h2 id="map-marks">Map marks</h2>
+<p>Pass the native map API object from a map UI you already opened and give the world coordinates for the mark. Record a successful addition before the story can repeat the cue.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> addMeetingMark(mapAPI, x, y)
+    <span class="k">if</span> <span class="k">not</span> mapAPI <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="k">local</span> symbols = mapAPI:getSymbolsAPIv2()
+    <span class="k">return</span> symbols:addUntranslatedText(<span class="s">&quot;Meet here.&quot;</span>, symbols:getDefaultTextLayerID(), x, y)
+<span class="k">end</span></code></pre></figure>
+<p>The stock map symbol tool in <code>ISWorldMapSymbols.lua</code> gets the text layer and adds an untranslated note. Check where your mark appears and whether that map keeps it after reload.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="16-publishing.html">Publish and update</a></p><p><span>Next</span> <a href="18-reference.html">Full API reference</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

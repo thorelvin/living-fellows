@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When it doesn&#x27;t work | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html" aria-current="page">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html" aria-current="page">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="when-it-doesnt-work">When it doesn&#x27;t work</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#1-the-mod-is-missing-from-the-list">1. The mod is missing from the list</a></li><li><a href="#2-nothing-from-my-add-on-is-in-consoletxt">2. Nothing from my add-on is in console.txt</a></li><li><a href="#3-a-call-returned-nil">3. A call returned nil</a></li><li><a href="#4-the-call-says-api_unavailable-before-gameready">4. The call says api_unavailable before game.ready</a></li><li><a href="#5-a-name-was-refused">5. A name was refused</a></li><li><a href="#6-a-definition-or-text-key-was-refused">6. A definition or text key was refused</a></li><li><a href="#7-the-call-says-person_not_found">7. The call says person_not_found</a></li><li><a href="#8-my-callback-never-came">8. My callback never came</a></li><li><a href="#9-it-works-in-a-new-save-but-fails-after-reload">9. It works in a new save but fails after reload</a></li><li><a href="#10-it-fails-beside-another-mod">10. It fails beside another mod</a></li></ul></details></nav>
+<p>Start with what you can see. Keep the first reason and field path from any refused call.</p>
+<h2 id="1-the-mod-is-missing-from-the-list">1. The mod is missing from the list</h2>
+<p>Compare your folder to <a href="02-first-addon.html#create-two-files">the starter</a>. In Build 42 the starter&#x27;s <code>mod.info</code> is in <code>42</code>, beside <code>media</code>. Check the game user folder you actually launch with. Check for <code>id=</code> and the dependency line. The kit checks that line for <code>require=\LivingFellows</code>. A mod visible on the game&#x27;s list still has to be enabled in the save before its Lua can register.</p>
+<h2 id="2-nothing-from-my-add-on-is-in-consoletxt">2. Nothing from my add-on is in console.txt</h2>
+<p>Put a short <code>print</code> before <code>require</code> and look for it after starting the save. If you see it, the file ran. Then check the reason from <code>API.addon</code> and look for the add-on in Living Fellows&#x27; Support page. If the first print is missing, check the current log, the enabled mods, the shared Lua folder and earlier syntax errors. A listener that has never been called cannot print its message.</p>
+<h2 id="3-a-call-returned-nil">3. A call returned nil</h2>
+<p>Read the next two returns. A write such as <code>lf.people.spawn</code> can return a reason and field path. A read such as <code>lf.people.get</code> can return just <code>nil</code> when there is no current person to show. Check the <a href="18-reference.html">reference</a> for that call before treating every <code>nil</code> as an error.</p>
+<h2 id="4-the-call-says-api_unavailable-before-gameready">4. The call says api_unavailable before game.ready</h2>
+<p>Keep registration at file load. Move world calls into <code>game.ready</code> or a later cue. The runtime starts the API and restores saved state before sending that event. If it still refuses inside the listener, check whether the add-on and that part of its API are active. The same reason can mean the world or provider is unavailable.</p>
+<h2 id="5-a-name-was-refused">5. A name was refused</h2>
+<p>Read the field path. <code>addon_id_invalid</code> points to the ID passed to <code>API.addon</code>. <code>addon_id_taken</code> means an add-on already claimed it. A local definition name has its own rules and may already exist under your add-on. Check <a href="18-reference.html#apiaddon">add-on registration</a> and <a href="18-reference.html#name">Name</a>. Keep display text in the label.</p>
+<h2 id="6-a-definition-or-text-key-was-refused">6. A definition or text key was refused</h2>
+<p>Copy the Support report and look for “N of M definitions ready” under your add-on. Check the report and <code>console.txt</code> for the name, reason and field path. Invalid names are left out. The total counts every attempt, but the report keeps only the first 64 immediate refusals per add-on. Log the reason when a call fails.</p>
+<p>If a Talk topic is missing, the seal may have refused just the topic. The report still counts the conversation as ready. In <code>game.ready</code>, check the conversation&#x27;s row in <code>lf.definitions.list()</code> for the topic&#x27;s reason and field path. You can still open the conversation with <code>lf.dialogue.open</code>.</p>
+<p><code>text_key_not_found</code> means Living Fellows could not find English text for the key at the reported field. Check the spelling and the file under <code>Translate/EN</code>.</p>
+<h2 id="7-the-call-says-person_not_found">7. The call says person_not_found</h2>
+<p>Pass a person ID where the call asks for one. Resolve your own stranger&#x27;s key with <code>lf.people.find</code> and check the person with <code>lf.people.get</code>. The scene code checks ownership as well as presence. Another add-on&#x27;s stranger can be on screen and still give you this refusal.</p>
+<h2 id="8-my-callback-never-came">8. My callback never came</h2>
+<p>Check whether the start call returned a handle. A refused start has no finish to report. With a handle, read status to tell a pending action from a finished one. An event listener can miss a queued event, and a finish callback from the old session cannot come back on reload. For a place entry, record progress in the watch&#x27;s own callback. Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md#recover-after-a-missed-event-or-reload">recovery table</a> to choose the read.</p>
+<h2 id="9-it-works-in-a-new-save-but-fails-after-reload">9. It works in a new save but fails after reload</h2>
+<p>Look for a changed add-on ID or a changed save field. Check your saved stage and the current person or receipt at <code>game.ready</code>. Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md#actions-that-take-time">reload table</a> to decide which actions to recreate from that stage.</p>
+<h2 id="10-it-fails-beside-another-mod">10. It fails beside another mod</h2>
+<p>Check for a shared Lua path and for <code>addon_id_taken</code>. Then compare <code>lf.definitions.list()</code> with each add-on enabled alone and with both enabled. Living Fellows binds definitions in add-on ID order, and some registries share a world limit. Give your files, IDs and zombie marks distinct prefixes. If the add-on is still ready, log the world call&#x27;s reason and check for shared limits, such as the number of active strangers.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="18-reference.html">Full API reference</a></p><p><span>Next</span> <a href="20-limits.html">API limits</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

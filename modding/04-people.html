@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People in a story | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html" aria-current="page">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html" aria-current="page">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="people-in-a-story">People in a story</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#a-visitor-or-a-resident">A visitor or a resident</a></li><li><a href="#what-to-expect-from-a-stranger">What to expect from a stranger</a></li><li><a href="#bring-in-a-visitor">Bring in a visitor</a></li></ul></details></nav>
+<p>A <strong>companion</strong> has joined the player&#x27;s party. Read their current state with <code>lf.companions.get(id)</code>. The result is a snapshot, a copy of what Living Fellows knew at that moment. Read it again when the story needs a current answer.</p>
+<p>If your story gives a companion <a href="11-stories.html#help-a-companion-with-a-broken-leg">a broken leg</a>, call <code>lf.people.get(id)</code>. Look for <code>injury</code> on that snapshot when the companion is present. Only the add-on that brought them in can read it.</p>
+<p>To offer help to a recruit, use <code>lf.people.rescueStatus(id)</code>. Look for <code>canCarry</code>, <code>canAssist</code> and <code>canSetDown</code> when deciding which choices to show. <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.523-pz42.23.0/addons/examples/steady-hand">A Steady Hand</a> adds these choices without needing the companion’s private injury details.</p>
+<h2 id="a-visitor-or-a-resident">A visitor or a resident</h2>
+<p>Use <code>lf.people.spawn</code> for a stranger your add-on requests while the game is running. Give the person a stable key such as <code>courier</code>. The call returns a request number when it accepts the arrival. Pass that number to <code>lf.people.spawnStatus</code> for the outcome. <code>lf.people.find(key)</code> can return the person&#x27;s ID while the request is pending. Check <code>lf.people.get(id)</code> for a current person, and plan for the saved fates <code>died</code> and <code>left</code>.</p>
+<p><strong>Strange Folk</strong> are encounters defined before the save loads. Living Fellows handles when they appear, how their menu choices work and whether they can join. Use a placed Folk definition if the person belongs at a particular home. Check <code>lf.folk.get(name)</code> to tell a waiting encounter from one that already ended. You can <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/strange-folk.md#change-the-stage-or-end-a-visit">change their stage or arrange their departure</a> from a distance.</p>
+<p>Start with one person and decide how the player can leave the meeting. Then decide whether the person can join. Use <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/people.md">Bringing people into Living Fellows</a>, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/strange-folk.md">Strange Folk</a> and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/placed-people.md">Placed Folk</a> for the three sets of options.</p>
+<h2 id="what-to-expect-from-a-stranger">What to expect from a stranger</h2>
+<ul>
+<li><strong>Arriving.</strong> With <code>walk_in</code>, <code>spawned</code> means the person is in the world but out of sight. They still have to walk to you. With <code>appear</code>, they are at the spot you chose.</li>
+<li><strong>Joining.</strong> The player right-clicks them, chooses <strong>Talk to</strong> and their name, then <strong>Ask about joining</strong>. Your <code>canRecruit</code> check decides if they accept.</li>
+<li><strong>Leaving.</strong> After <code>lf.people.leave</code>, they walk away from the player. They are gone once nobody has seen them for a moment, and then <code>lf.people.find</code> returns <code>&quot;left&quot;</code>. In open ground they can stop at a distance and stay in view. They are gone as soon as the player looks away or walks off.</li>
+<li><strong>Staying too long.</strong> When <code>stayGameHours</code> runs out they leave the same way, even if they could have joined. An escort or a walk you started finishes first.</li>
+</ul>
+<h2 id="bring-in-a-visitor">Bring in a visitor</h2>
+<p>Write the person&#x27;s name and any lines they say using the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/style.md">writing rules</a>.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.wade&quot;</span>, name = <span class="s">&quot;A Roadside Visitor&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Visitor] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({}))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
+    <span class="k">local</span> id, fate = <span class="f">lf.people.find</span>(<span class="s">&quot;wade&quot;</span>)
+    <span class="k">if</span> fate <span class="k">or</span> (id <span class="k">and</span> <span class="f">lf.people.get</span>(id)) <span class="k">then</span>
+        print(<span class="s">&quot;[Visitor] &quot;</span> .. (fate <span class="k">or</span> id))
+        <span class="k">return</span>
+    <span class="k">end</span>
+    <span class="k">if</span> saved.request <span class="k">then</span>
+        <span class="k">local</span> status, detail = <span class="f">lf.people.spawnStatus</span>(saved.request)
+        print(<span class="s">&quot;[Visitor] &quot;</span> .. status .. (detail <span class="k">and</span> <span class="s">&quot; &quot;</span> .. detail <span class="k">or</span> <span class="s">&quot;&quot;</span>))
+        <span class="k">return</span>
+    <span class="k">end</span>
+    <span class="k">local</span> player = getSpecificPlayer(<span class="n">0</span>)
+    <span class="k">if</span> <span class="k">not</span> player <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+
+    <span class="k">local</span> request, why = <span class="f">lf.people.spawn</span> {
+        key = <span class="s">&quot;wade&quot;</span>, how = <span class="s">&quot;walk_in&quot;</span>, recruited = <span class="k">false</span>, stayGameHours = <span class="n">48</span>,
+        at = { x = math.floor(player:getX()), y = math.floor(player:getY()), z = player:getZ() },
+        identity = { gender = <span class="s">&quot;male&quot;</span>, forename = <span class="s">&quot;Wade&quot;</span>, surname = <span class="s">&quot;Ellis&quot;</span> },
+    }
+    <span class="k">if</span> <span class="k">not</span> request <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Visitor] &quot;</span> .. why) <span class="k">end</span>
+    saved.request = request
+<span class="k">end</span>))
+assert(<span class="f">lf.events.on</span>(<span class="s">&quot;spawn.finished&quot;</span>, <span class="k">function</span>(event)
+    <span class="k">if</span> event.key == <span class="s">&quot;wade&quot;</span> <span class="k">then</span> print(<span class="s">&quot;[Visitor] &quot;</span> .. tostring(event.id <span class="k">or</span> event.reason)) <span class="k">end</span>
+<span class="k">end</span>))</code></pre></figure>
+<p>Change Wade&#x27;s name and how long he stays first. In a safe area he can walk in near you. The console shows his person ID on arrival or the reason an accepted request failed. On reload the example reads the named record or request status. It makes one accepted request per world, even if that arrival fails. To try again after a failure, use the pattern in <a href="11-stories.html#a-whole-small-story">A whole small story</a>.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="03-loading.html">When your code runs</a></p><p><span>Next</span> <a href="05-talking.html">Lines, conversations and scenes</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

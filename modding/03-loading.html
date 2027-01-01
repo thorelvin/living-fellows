@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When your code runs | Living Fellows Modding Guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Guide">
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
+<a href="18-reference.html">API reference</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
+</nav></header>
+<div class="layout">
+<aside class="chapter-sidebar">
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html" aria-current="page">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</aside>
+<details class="chapter-menu">
+<summary>Chapters</summary>
+<nav aria-label="Chapters"><h2>Start here</h2><ol start="1"><li><a href="01-introduction.html">Modding Living Fellows</a></li><li><a href="02-first-addon.html">Your first add-on in ten minutes</a></li><li><a href="03-loading.html" aria-current="page">When your code runs</a></li></ol><h2>Build</h2><ol start="4"><li><a href="04-people.html">People in a story</a></li><li><a href="05-talking.html">Lines, conversations and scenes</a></li><li><a href="06-moving.html">Walking together</a></li><li><a href="07-places.html">Places, clearing and protecting</a></li><li><a href="08-items.html">Items and trades</a></li><li><a href="09-camp-work.html">Camp work, downtime and orders</a></li><li><a href="10-groups.html">Households and bandit camps</a></li><li><a href="11-stories.html">Stories and the Notebook</a></li><li><a href="12-zombies.html">Zombies, marks and other NPC mods</a></li></ol><h2>Finish and share</h2><ol start="13"><li><a href="13-saving.html">Save your add-on&#x27;s progress</a></li><li><a href="14-recovery.html">Refusals, interruptions and missed events</a></li><li><a href="15-testing.html">Test your add-on</a></li><li><a href="16-publishing.html">Publish and update</a></li></ol><h2>Look it up</h2><ol start="17"><li><a href="17-stock-recipes.html">Recipes from Project Zomboid</a></li><li><a href="18-reference.html">Full API reference</a></li><li><a href="19-troubleshooting.html">When it doesn&#x27;t work</a></li><li><a href="20-limits.html">API limits</a></li><li><a href="21-read-more.html">Read more</a></li></ol></nav>
+</details>
+<main id="main">
+<h1 id="when-your-code-runs">When your code runs</h1>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#read-the-answer">Read the answer</a></li><li><a href="#check-a-draft">Check a draft</a></li><li><a href="#wait-for-the-world">Wait for the world</a></li><li><a href="#what-lasts">What lasts</a></li><li><a href="#keep-callbacks-short">Keep callbacks short</a></li></ul></details></nav>
+<p>When Project Zomboid loads your Lua file, register the add-on, its listeners, save data and definitions. A definition describes something Living Fellows can use later, such as a conversation or a job.</p>
+<p>Use a prefix you control for the game&#x27;s mod ID, the add-on ID, Lua filenames, mod-data keys, item types and zombie marks. A matching path can replace another mod&#x27;s Lua file. Living Fellows reserves <code>SC</code>, <code>LF_</code> and <code>LivingFellows</code>. Local definition names already belong to your add-on and need no prefix. A dot in a local name is refused.</p>
+<h2 id="read-the-answer">Read the answer</h2>
+<p>When a call that does something is refused, its first return is <code>nil</code> or <code>false</code>. Read the next value for the reason and, when supplied, the third for the field path, such as <code>members[1].kit[2]</code>. A call that only reads can return a bare <code>nil</code> when there is nothing to show.</p>
+<h2 id="check-a-draft">Check a draft</h2>
+<p>Call <code>lf.definitions.validate(kind, draft)</code> at file load or after registration closes. Use <code>groups</code>, <code>dialogue</code>, <code>npcs</code>, <code>scenarios</code>, <code>folk</code> or <code>note</code>. The last uses the same singular spelling as <code>lf.definitions.get</code>. A malformed second item in a member&#x27;s kit points to <code>members[1].kit[2]</code>. Dialogue choices must refer to a node in that conversation.</p>
+<p>Validation leaves your draft alone. It never calls your functions, claims a name or adds a row to the definition list. The exported add-on still needs to register the definition. Only that step tests whether the name is free, and binding can still find a missing item or translation. Turn the draft mod off when testing the export under the same add-on ID. A second copy gets <code>addon_id_taken</code>.</p>
+<h2 id="wait-for-the-world">Wait for the world</h2>
+<p>Living Fellows seals registration during <code>OnInitGlobalModData</code>, after the Lua folders have loaded. It binds queued definitions in add-on ID order. A queued definition may still be refused, for example if it refers to missing text.</p>
+<p>Living Fellows restores saved data before it sends <a href="18-reference.html#gameready"><code>game.ready</code></a>. Start ordinary world actions in that listener or later. Read <code>lf.definitions.list()</code> there to check what bound. A ready conversation can still report a refusal for its Talk topic.</p>
+<p>If the player chose a <a href="11-stories.html#offer-a-choice-at-the-start">story start</a> in Solo setup, read <code>lf.scenarios.current()</code> at <code>game.ready</code>. An ordinary story may already have run its opening. A story that requires a particular house still reads <code>waiting</code>. Use that story&#x27;s <code>run</code> for the opening and wait for <code>scenario.started</code> to check who arrived.</p>
+<h2 id="what-lasts">What lasts</h2>
+<ul>
+<li>The save keeps your add-on data, Notebook entries, notes, named people, companion memories and story records such as a chosen start or a household. It also keeps some action records, such as spawn requests and exchange receipts.</li>
+<li>Register definitions, event listeners and tasks again when Lua loads. After <code>game.ready</code>, recreate watches, reopen conversations and restart any session-only work you still need. Old callback functions and queued events are gone.</li>
+</ul>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md#actions-that-take-time">what each action leaves after reload</a>.</p>
+<h2 id="keep-callbacks-short">Keep callbacks short</h2>
+<p>A callback is a function you give the API to run later. An event listener is one kind of callback. A callback passed to a walk can run as soon as you stop the walk, before the stop call returns. An event listener runs on a later update.</p>
+<p>Use <code>lf.tasks.every</code> for small background checks. Prefer a cue such as a conversation choice over searching on a schedule. Respect the task&#x27;s time budget and return <code>&quot;pending&quot;</code> only when you have bounded work to resume. Avoid checks on every frame.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md">Timing and recovery</a> for the order of returns, callbacks and events.</p>
+<nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="02-first-addon.html">Your first add-on in ten minutes</a></p><p><span>Next</span> <a href="04-people.html">People in a story</a></p></nav>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>
