@@ -76,6 +76,36 @@ end
 
 A style the item doesn't support returns `nil, "spawn_invalid"` and the field, such as `appearance.clothes[3].tint`. In Living Fellows 0.27.523 and older, the spawn was accepted and then failed with `spawn_interrupted`.
 
+## Keep a body as you made it
+
+API 1.1 adds three optional fields to `lf.people.spawn`, for a stranger or a companion. Register with `api = "1.1"` to use them.
+
+```lua
+local request, why, where = lf.people.spawn {
+    key = "nurse", how = "appear", recruited = true,
+    at = { x = 10620, y = 9860, z = 0 },
+    identity = { gender = "female", forename = "Nora", surname = "Pike" },
+    modData = { ZD_LegL = true },
+    legWound = "left",
+    limp = "left",
+}
+```
+
+- `modData` holds starting values for the person's mod data, where other mods can read them. Name every key you want to keep: a key you leave out is not saved. A later change to a named key is saved too, whoever makes it. Use text, numbers, true or false, or small tables of them.
+- `legWound` is a bleeding cut on the lower leg. It needs a bandage and heals by the game's own rules.
+- `limp` has nothing to do with the wound. It stays when the wound has healed.
+
+All three are on the person before `spawn.finished`. After a load they are back before `game.ready`.
+
+Change the limp later with the person's ID:
+
+```lua
+lf.people.setLimp(id, "right")
+lf.people.setLimp(id, "none")
+```
+
+Someone with a limp walks slower and never runs, not even from danger. If the other leg has a worse wound, that one shows until it heals.
+
 ## Read a starting injury
 
 If your story [starts with a broken leg](story-starts.md#start-with-a-broken-leg), use `local person = lf.people.get(id)` and then `local injury = person and person.injury`. Only the add-on that brought in this named companion can read the injury. The same reading can become available if the player accepts help for a named recruit who breaks a lower leg later. Each call gives a fresh copy.

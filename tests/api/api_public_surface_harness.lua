@@ -8,7 +8,7 @@ local function expectedEntries()
     local expected = {}
     for _, section in ipairs({ "properties", "functions" }) do
         for path, doc in pairs(descriptor[section]) do
-            assert(doc.added == "1.0" and not doc.presentSince, "unexpected version for " .. path)
+            assert((doc.added == "1.0" or doc.added == "1.1") and not doc.presentSince, "unexpected version for " .. path)
             if string.sub(path, 1, 3) == "lf." then
                 expected[path] = section == "properties" and "table" or "function"
             end

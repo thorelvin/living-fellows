@@ -24,7 +24,7 @@ local function refusedVersion(required, expected)
     assert(value == nil and reason == expected and path == "api", "unexpected refusal for " .. tostring(required))
     assert(not API.supports(required), "unsupported API advertised")
 end
-for _, required in ipairs({ "1.1", "1.2", "1.3", "1.4", "1.5", "2.0" }) do
+for _, required in ipairs({ "1.2", "1.3", "1.4", "1.5", "2.0" }) do
     refusedVersion(required, "api_version_unsupported")
 end
 refusedVersion(nil, "addon_api_invalid")

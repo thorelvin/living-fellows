@@ -570,6 +570,13 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Core 'people_arrival_harness.lua')) }
+@{ Name = 'addon-body'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCAddonBody.lua'),
+    (Join-Path $Core 'addon_body_harness.lua')) }
 @{ Name = 'people-strangers'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

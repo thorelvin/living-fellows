@@ -26,12 +26,12 @@ class ApiTestBenchTests(unittest.TestCase):
             path.read_text.return_value = 'local api = require("LivingFellowsAPI")\n' + lua
             return list(check_addon.inspect_source(path, "author.lua"))
 
-        for field in ('api = "1.1"', '["api"]="1.4"', 'api = [[2.0]]', 'api = "bad"'):
+        for field in ('api = "1.2"', '["api"]="1.4"', 'api = [[2.0]]', 'api = "bad"'):
             with self.subTest(field=field):
                 failures = inspect('api.addon({ version = "1.4", ' + field + ' })')
                 self.assertEqual(len(failures), 1)
                 self.assertIn("author.lua:2: unsupported add-on API", failures[0])
-        for lua in ('api.addon { api = "1.0", version = "2.0" }', 'api.addon { api = B.apiAsked }',
+        for lua in ('api.addon { api = "1.0", version = "2.0" }', 'api.addon { api = "1.1" }', 'api.addon { api = B.apiAsked }',
                     'api.addon { api = "1." .. minor }', 'other.addon { api = "2.0" }',
                     'other.api.addon { api = "1.4" }', '-- api.addon { api = "1.1" }'):
             with self.subTest(lua=lua):

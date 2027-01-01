@@ -23,7 +23,9 @@ SHARED = PROJECT / "LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua"
 CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
-PUBLIC_API = "1.0"
+PUBLIC_API = "1.1"
+# Everything public so far, oldest first. An entry keeps the version that added it.
+PUBLISHED_API = ("1.0", "1.1")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
 REGISTRATION_EXCEPTIONS = {"API.addon", "lf.save.section", "lf.tasks.every", "lf.voice.extend"}
 REFUSAL = re.compile(
@@ -134,7 +136,7 @@ def load_descriptor(path):
                 raise ValueError(f"{kind} {name}: expected a declaration")
             if not isinstance(entry.get("added"), str) or not VERSION.fullmatch(entry["added"]):
                 raise ValueError(f"{kind} {name}: missing API version")
-            if entry["added"] != PUBLIC_API or name == "API.version" and entry.get("value") != PUBLIC_API:
+            if entry["added"] not in PUBLISHED_API or name == "API.version" and entry.get("value") != PUBLIC_API:
                 raise ValueError(f"{kind} {name}: expected API {PUBLIC_API}")
             if any(key == "presentSince" or re.fullmatch(r"(fields|values|reasons|detail)\d+", key) for key in entry):
                 raise ValueError(f"{kind} {name}: put all declarations on the public handle")
@@ -695,7 +697,7 @@ def main():
         check_modding_guide_index(declarations)
         check_limits(PROJECT)
         check_api_source(PROJECT, declarations)
-        check_author_versions(PROJECT, PUBLIC_API)
+        check_author_versions(PROJECT, PUBLISHED_API)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)
             check_history(published, declarations)

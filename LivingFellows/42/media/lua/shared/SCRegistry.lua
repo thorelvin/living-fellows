@@ -577,6 +577,7 @@ function registry.register(actor, record)
         personLeaving = record.personLeaving,
         personGreeting = record.personGreeting,
         personRefusal = record.personRefusal,
+        addonBody = source and record.addonBody or nil,
         identity = identity,
         nickname = nickname,
         nicknameMeta = nicknameMeta,

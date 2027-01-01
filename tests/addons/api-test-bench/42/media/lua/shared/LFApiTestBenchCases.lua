@@ -157,12 +157,12 @@ row { id = "lf.definitions.get", plan = "all", loadRow = true, run = function(t)
 end }
 
 row { id = "API.supports", plan = "all", loadRow = true, run = function(t)
-    t.check(API.supports("1.0") == true, "API 1.0 must be supported")
-    for _, version in ipairs({ "1.1", "1.2", "1.3", "1.4", "1.5", "2.0" }) do
+    t.check(API.supports("1.0") == true and API.supports("1.1") == true, "API 1.0 and 1.1 must be supported")
+    for _, version in ipairs({ "1.2", "1.3", "1.4", "1.5", "2.0" }) do
         t.check(API.supports(version) == false, "unexpected support for API " .. version)
     end
     t.check(API.supports("one") == false and API.supports(5) == false, "a malformed version must not be supported")
-    t.note("API 1.0 supported, newer versions and bad input refused")
+    t.note("API 1.0 and 1.1 supported, newer versions and bad input refused")
 end }
 
 row { id = "API.addon", plan = "all", loadRow = true, run = function(t)
@@ -1762,9 +1762,9 @@ row { id = "let go of a notebook entry", plan = "all",
 end }
 
 row { id = "API.supports(\"1.0\") published", plan = "all", loadRow = true, run = function(t)
-    t.check(API.version == "1.0" and API.supports(API.version) == true,
-        "expected API 1.0, got " .. tostring(API.version))
-    t.note("API 1.0 is published")
+    t.check(API.version == "1.1" and API.supports(API.version) == true,
+        "expected API 1.1, got " .. tostring(API.version))
+    t.note("API 1.1 is published")
 end }
 
 -- One row per event -----------------------------------------------------------

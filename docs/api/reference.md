@@ -28,7 +28,7 @@ See [Timing and recovery](timing.md) for call order and saved state.
 
 **Value**
 
-`1.0`
+`1.1`
 
 ### `lf.behaviors`
 
@@ -2125,6 +2125,38 @@ Starts now. Reports on a later update. True means the card opened. Wait for resc
 
 Session only. The player has 15 seconds to answer. A companion who still needs care rests after release.
 
+### `lf.people.setLimp`
+
+**Arguments**
+
+- `id:string`
+- `side:BodySide or none`
+
+**Returns**
+
+- `accepted:true|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `limp_invalid`
+- `person_not_found`
+- `person_unavailable`
+
+**Detail**
+
+Gives the calling add-on's own person a limp, moves it to the other leg or takes it off. It is independent of wounds: healing never removes it. A person with a limp walks slower and never runs. A worse leg wound shows instead while it lasts.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. The limp is saved with the person.
+
 ### `lf.people.spawn`
 
 **Arguments**
@@ -3672,6 +3704,13 @@ Context holds the current order, position and known threat count. An explicit or
 
 Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.
 
+### `BodySide`
+
+**Values**
+
+- `left`
+- `right`
+
 ### `BuiltinCompanionOrder`
 
 **Values**
@@ -4791,6 +4830,7 @@ Context holds the menu location and at for a ground target. Define up to four or
 - `sceneStatus` — function
 - `setCanRecruit` — function
 - `setDown` — function
+- `setLimp` — function
 - `spawn` — function
 - `spawnStatus` — function
 - `standoff` — function
@@ -4838,6 +4878,16 @@ The outfit and clothes field limits above are for Folk. A spawn takes an outfit 
 
 Folk require both names. A spawn can omit either name to use the native name generator. A Folk definition may also supply background. Its value must name a Living Fellows background.
 
+### `PersonModData`
+
+**Fields**
+
+- `<key>` — text up to 256 bytes, a finite number, true or false, or a small table of them
+
+**Detail**
+
+Up to 16 keys. A key starts with a letter or underscore, takes up to 64 letters, digits, dots, dashes or underscores, and can't start with LF_ or SC_. Only these keys are saved, with any later changes to them, also by other mods. They are on the person before spawn.finished, and again before game.ready after a load.
+
 ### `PersonRecruitContext`
 
 **Fields**
@@ -4879,6 +4929,9 @@ The CompanionSnapshot fields with recruited added. Neutral people have no order,
 - `identity` — PersonIdentity
 - `key` — optional local Name scoped to the calling add-on
 - `kit` — optional dense list of up to 20 exact item types or NoteReference entries
+- `legWound` — since API 1.1, optional BodySide, a bleeding cut on the lower leg that heals by the game's rules
+- `limp` — since API 1.1, optional BodySide, a limp that stays until lf.people.setLimp changes it
+- `modData` — since API 1.1, optional PersonModData, starting values on the person's mod data
 - `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1
 - `recruited` — boolean
 - `refusal` — stranger only, optional own dialogue topic
