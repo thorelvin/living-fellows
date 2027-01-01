@@ -184,7 +184,44 @@ function Behavior.sayExtortion(actor, group, topic, context)
     return U().say(actor, (string.gsub(speech[2], "%%1", function() return label end))) == true
 end
 
+-- When the player began to aim inside a home, and homes whose alarm is off.
+local aimStarted, quietHomes = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local AIM_AGAIN_MS = 5000
+
+local function aimedBefore(group)
+    for _, offense in ipairs(group.offenses or {}) do
+        if offense.kind == "aim" and offense.forgiven ~= true then return true end
+    end
+    return false
+end
+
+-- Every resident asks, several times a second. The first aim is an offense at
+-- once. After that the player gets time to lower the weapon, so one aim cannot
+-- count once for each person in the room.
+local function aimOffends(group, played)
+    local since = aimStarted[group]
+    if not since then
+        aimStarted[group] = played
+        return not aimedBefore(group)
+    end
+    if played - since < AIM_AGAIN_MS then return false end
+    aimStarted[group] = played
+    return true
+end
+
+-- Bare hands are no weapon, and the right mouse button also opens menus.
+local function pointsWeapon(player)
+    local aimingOk, aiming = invoke(player, "isAiming")
+    if not aimingOk or aiming ~= true then return false end
+    local handOk, held = invoke(player, "getPrimaryHandItem")
+    return not handOk or held ~= nil and U().instanceOf(held, "HandWeapon") == true
+end
+
 local function updateTerritory(group, player)
+    if not quietHomes[group] and group.house and group.house.anchor then
+        quietHomes[group] = true
+        SC.Factions.quietHome(group.house.anchor)
+    end
     local distance = territoryDistance(group, player)
     local outer = U().config("factionWarningOuterRadius")
     local inner = U().config("factionWarningInnerRadius")
@@ -216,18 +253,21 @@ local function updateTerritory(group, player)
             group.trespassStartedAt = played - group.trespassElapsedMs
             group.trespassElapsedMs = nil
         end
-        local aimingOk, aiming = invoke(player, "isAiming")
-        if aimingOk and aiming == true and group.standing ~= "Hostile" then
-            SC.Factions.noteOffense(group.id, "aim", 1)
-            group.alertUntil = current + 60000
-            group.nextBarkAt = 0
-            bark(group, "faction.warn.weapon", "Lower your weapon!")
+        local aiming = pointsWeapon(player)
+        if not aiming then aimStarted[group] = nil end
+        if aiming and group.standing ~= "Hostile" then
+            if aimOffends(group, played) then
+                SC.Factions.noteOffense(group.id, "aim", 1)
+                group.alertUntil = current + 60000
+                group.nextBarkAt = 0
+                bark(group, "faction.warn.weapon", "Lower your weapon!")
+            end
         elseif hasAccess then
             group.trespassStartedAt, group.trespassRecorded = nil, nil
         else
             group.trespassStartedAt = group.trespassStartedAt or played
         end
-        if not hasAccess and not (aimingOk and aiming == true)
+        if not hasAccess and not aiming
             and (group.warningLevel or 0) >= 2 and not group.trespassRecorded
             and played - group.trespassStartedAt >= 5000 and group.standing == "Wary" then
             SC.Factions.noteOffense(group.id, "trespass", 1)
@@ -242,6 +282,7 @@ local function updateTerritory(group, player)
             bark(group, "faction.hostile", "You were warned!")
         end
     else
+        aimStarted[group] = nil
         group.trespassStartedAt, group.trespassElapsedMs = nil, nil
         if distance > outer + 8 then
             group.warningLevel = nil

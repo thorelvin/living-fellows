@@ -258,6 +258,11 @@ local function tryGroup(template, player, current)
     attempt.day, attempt.x, attempt.y, attempt.z = day, x, y, z
     local what = WHAT[template.kind] or "placed household"
     local owner, manual = template.owner, template.manual == true
+    -- Before they appear: the player may be in the house first.
+    if template.kind == "household" and not attempt.quiet then
+        attempt.quiet = true
+        SC.Factions.quietHome(home)
+    end
     if manual and SC.PlaceBuildings then
         local building = SC.PlaceBuildings.resolve(home.place)
         local blocked = building and SC.PlaceBuildings.blocked(building, owner) or not building and "home_not_a_house"

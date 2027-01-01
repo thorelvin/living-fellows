@@ -1136,6 +1136,16 @@ function Factions.placedHouseholdAt(square, home, owner, manual, survey)
     return descriptor
 end
 
+-- People who live in a house have switched its burglar alarm off. The building
+-- is in the map's list before its squares load.
+function Factions.quietHome(home)
+    local world = type(getWorld) == "function" and getWorld() or nil
+    local grid = world and U().call(world, "getMetaGrid") or nil
+    local building = grid and U().call(grid, "getBuildingAt", home.x, home.y, home.z or 0) or nil
+    if building == nil or U().call(building, "isAlarmed") ~= true then return false end
+    return select(2, U().call(building, "setAlarmed", false)) == true
+end
+
 -- The same camp and safehouse rules for a home with no building.
 function Factions.placedSquareBlocked(home)
     if overlapsPlayerBase({ x1 = home.x, y1 = home.y, x2 = home.x, y2 = home.y }) then return "home_in_camp" end

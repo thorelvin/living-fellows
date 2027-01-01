@@ -715,6 +715,67 @@ do
     SC.FactionBehavior.intentFor(actor, player, {})
     check(access.reason == "aim" and not contracts.hasAccess(group, player) and group.reputation < reputation,
         "aiming indoors revokes the invitation and counts as an offense")
+    -- One aim, seen by everyone in the room, on every decision they make.
+    local function aims()
+        local count = 0
+        for _, offense in ipairs(group.offenses) do if offense.kind == "aim" then count = count + 1 end end
+        return count
+    end
+    local function everyoneLooks(ms)
+        if ms > 0 then tick(ms) end
+        for _ = 1, 3 do
+            for _, id in ipairs(ids) do SC.FactionBehavior.intentFor(records[id].actor, player, {}) end
+        end
+    end
+    template.visitors = "welcome"
+    everyoneLooks(0)
+    check(#ids > 1 and aims() == 1 and group.standing == "Wary", "one aim is one offense, however many people see it")
+    everyoneLooks(4900)
+    check(aims() == 1, "there is time to lower the weapon")
+    for _ = 1, 4 do
+        aiming = false
+        everyoneLooks(200)
+        aiming = true
+        everyoneLooks(200)
+    end
+    check(aims() == 1 and group.standing == "Wary", "short presses of the aim button do not add up")
+    everyoneLooks(5000)
+    check(aims() == 2 and group.standing == "Hostile", "a weapon kept on them for five seconds more does")
+    -- Bare hands, a tool that is no weapon, and a weapon.
+    F.forceStanding(group.id, "Wary")
+    for index = #group.offenses, 1, -1 do table.remove(group.offenses, index) end
+    aiming = false
+    everyoneLooks(200)
+    aiming = true
+    local held
+    local isA = instanceof
+    instanceof = function(value, class)
+        if value ~= nil and value == held then return class == held.class end
+        return isA and isA(value, class) or false
+    end
+    function player:getPrimaryHandItem() return held end
+    everyoneLooks(6000)
+    everyoneLooks(6000)
+    held = { class = "DrainableComboItem" }
+    everyoneLooks(6000)
+    check(aims() == 0 and group.standing == "Wary", "aiming without a weapon threatens nobody")
+    held = { class = "HandWeapon" }
+    everyoneLooks(200)
+    check(aims() == 1, "raising a weapon does")
+    instanceof, player.getPrimaryHandItem, template.visitors = isA, nil, nil
+    -- Their own burglar alarm is off, also for a player who gets there first.
+    local worldWas, armed, asked = getWorld, true, {}
+    local house = { isAlarmed = function() return armed end, setAlarmed = function(_, on) armed = on end }
+    getWorld = function() return { getMetaGrid = function() return { getBuildingAt = function(_, x, y, z)
+        asked[#asked + 1] = x .. "," .. y .. "," .. z
+        return house
+    end } end } end
+    check(F.quietHome({ x = 202, y = 203, z = 0 }) == true and armed == false and asked[1] == "202,203,0",
+        "a family's home has its alarm switched off")
+    check(F.quietHome({ x = 202, y = 203, z = 0 }) == false, "a quiet home is left alone")
+    house = nil
+    check(F.quietHome({ x = 1, y = 1, z = 0 }) == false, "no building there is no error")
+    getWorld = worldWas
     player.isAiming = nil
     F.forceStanding(group.id, "Wary")
     SC.Config._setForTests("factionGuestAccessHours", originalLimit)
