@@ -11,6 +11,7 @@ Bridge protocol 42.22-isocompanion-45.
 - The person on watch at home picks windows and walls too, and looks out from there.
 - Fix: a companion who was yawning or stretching when you walked off could stay behind for several seconds. They now stop at once and follow.
 - New setting "Small idle movements": Full, Calm or Off.
+- For modders: `lf.people.spawn` now refuses a tint or texture the clothing item doesn't support right away and names the field, such as `appearance.clothes[3].tint`. Until now the arrival failed later with `spawn_interrupted`.
 
 ## 0.27.524 - After you
 

@@ -63,12 +63,34 @@ local function visualType(value, path)
     if type(visual) == "string" and visual ~= "" then return kind end
 end
 
+-- The game keeps a tint for clothes that can't be tinted too, so a style read from
+-- worn clothes often has fields the item doesn't support. Name the field before anyone
+-- arrives. An item whose model isn't ready yet is checked when it is put on.
+local function styleField(script, entry, path)
+    if entry.tint == nil and entry.texture == nil and entry.baseTexture == nil then return nil end
+    local found, asset = SC.Call.method(script, "getClothingItemAsset")
+    if not found or not asset then return nil end
+    for field, getter in pairs({ texture = "getTextureChoices", baseTexture = "getBaseTextures" }) do
+        if entry[field] ~= nil then
+            local _, list = SC.Call.method(asset, getter)
+            local counted, count = SC.Call.method(list, "size")
+            if counted and type(count) == "number" and entry[field] >= count then return path .. "." .. field end
+        end
+    end
+    if entry.tint ~= nil then
+        local read, tintable = SC.Call.method(asset, "getAllowRandomTint")
+        if read and tintable == false then return path .. ".tint" end
+    end
+end
+
 local function clothing(value, path)
     local entry, _, field = SC.FolkDefinition.copyClothing(value, path)
     if not entry then return nil, field end
     if type(entry) == "string" then entry = { type = entry } end
     local script = scriptItem(entry.type)
     if not script or not select(2, SC.Call.method(script, "getBodyLocation")) then return nil, path end
+    local unsupported = styleField(script, entry, path)
+    if unsupported then return nil, unsupported end
     return entry
 end
 
