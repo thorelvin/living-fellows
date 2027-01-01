@@ -378,6 +378,23 @@ do
     check(not B.job(job.id) and rolls == priorRolls,
         "resuming a blocked radio shift consumes its saved roll exactly once")
 
+    -- The same lucky roll finds nobody in The Last Broadcast.
+    for _, story in ipairs({ true, false }) do
+        SC.Broadcast = { isActive = function() return story end }
+        check(R.assign(pc, actor.id), "a shift for the story switch")
+        job = B.claimJob(actor.id)
+        local target = job.target
+        R.update(actor, {}, job)
+        target.radioHours = R.HOURS
+        f.clock, f.worldHour = f.clock + 1000, f.worldHour + .02
+        SC.BaseWork.update(actor, f.player, {})
+        check(target.radioResult == (story and "quiet" or "found"),
+            "nobody answers in The Last Broadcast, and only there: " .. tostring(target.radioResult))
+        if not story then check(R.decline(pc), "the contact is turned away again") end
+    end
+    SC.Broadcast = nil
+    priorRolls = rolls
+
     check(R.assign(pc, actor.id), "radio terminal failure fixture assigns a shift")
     job = B.claimJob(actor.id)
     check(R.update(actor, {}, job) and R.owns(actor, pc), "power-loss fixture owns its shift")

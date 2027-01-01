@@ -218,7 +218,9 @@ local function finish(actor, job, object, m)
     -- A retry/reload cannot reroll a completed shift.
     if not job.target.radioResult then
         local roll = type(ZombRand) == "function" and ZombRand(100) or math.random(0,99)
-        job.target.radioResult = roll < R.CHANCE and "found" or "quiet"
+        -- Nobody else is out there in The Last Broadcast.
+        local alone = SC.Broadcast ~= nil and SC.Broadcast.isActive()
+        job.target.radioResult = not alone and roll < R.CHANCE and "found" or "quiet"
     end
     if m.resultJob ~= job.id then
         m.resultJob, m.status = job.id, job.target.radioResult
