@@ -17,6 +17,22 @@ for (const figure of document.querySelectorAll("figure.code")) {
   figure.append(button);
 }
 
+for (const button of document.querySelectorAll("[data-copy-file]")) {
+  const label = button.textContent;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    try {
+      const answer = await fetch(button.dataset.copyFile);
+      if (!answer.ok) throw new Error(answer.status);
+      await navigator.clipboard.writeText(await answer.text());
+      button.textContent = "Copied. Paste it to your AI";
+    } catch {
+      button.textContent = "Couldn't copy. Use the download";
+    }
+    setTimeout(() => { button.textContent = label; }, 4000);
+  });
+}
+
 const sections = document.querySelectorAll("section.headings");
 if (sections.length) {
   const box = document.createElement("input");
