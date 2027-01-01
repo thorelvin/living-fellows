@@ -1326,7 +1326,9 @@ function API.addon(definition)
     if not validId(id) then
         return fieldFailure("add-on", nil, "addon_id_invalid", "id", "must use the add-on ID format")
     end
-    if records[id] then return fieldFailure(id, nil, "addon_id_taken", "id", "is already registered") end
+    if records[id] or id == Host.STORY_OWNER then
+        return fieldFailure(id, nil, "addon_id_taken", "id", "is already registered")
+    end
     local translationChecks = {}
     local displayName, nameReason, nameRule = registrationText(name, 96, "name", translationChecks)
     if not displayName then return fieldFailure(id, nil, nameReason or "addon_name_invalid", "name", nameRule) end
@@ -1459,8 +1461,12 @@ function Host.previewScenarios(maximum)
     return rows
 end
 
+-- LF's own story starts. No add-on can register under this name.
+Host.STORY_OWNER = "living-fellows"
+
 function Host.peopleOwnerPresent(owner)
     if not sealed then return nil end
+    if owner == Host.STORY_OWNER then return true end
     local record = records[owner]
     return record ~= nil and not record.disabled.all
 end

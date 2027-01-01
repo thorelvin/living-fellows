@@ -508,4 +508,36 @@ check(w.cover and w.back,"resume restores the returning caption")
 tick(4)
 ended("site_occupied",2)
 
+-- LF's own start: a listed way instead of a whole house, from a terrace.
+do
+    local terrace, plain = point(900, 920, 1), entry
+    local calls = { prepared = 0, started = 0, stepped = 0 }
+    local there, answer = false, { true, { player = post, people = { point(903,901,1) } } }
+    entry = { id = "living-fellows:own", people = {{}}, site = { at = post, room = "bedroom", approach = terrace, label = "Station",
+        wing = { settleMs = 200, loaded = function() return there end,
+            prepare = function() check(w.cover and w.speed == 1, "rooms fill under the cover while time runs") calls.prepared = calls.prepared + 1 end,
+            start = function(_, n, p) calls.started = calls.started + 1 check(n == 2 and p == w.p and w.time >= calls.ready + 200, "after they filled") return { room = w.room } end,
+            step = function() calls.stepped = calls.stepped + 1 check(w.speed == 0 and w.lock, "paused") if calls.stepped > 1 then return unpack(answer) end end } } }
+    local function go()
+        calls.prepared, calls.started, calls.stepped, there = 0, 0, 0, false
+        beginWorld()
+        local real = grid
+        SC.GameplayUtil.gridSquare = function(x,y,z) local s = real(x,y,z) if s and same(s, terrace) then s.getBuilding, s.getRoom = absent, absent end return s end
+        w.p.getCurrentSquare = function() return SC.GameplayUtil.gridSquare(math.floor(w.p.x), math.floor(w.p.y), w.p.z) end
+        queue()
+        tick(4)
+        check(same(w.p, terrace) and calls.prepared == 0 and w.cover, "waits on the terrace")
+        there, w.loaded, calls.ready = true, true, w.time
+        tick(30)
+    end
+    go()
+    ended(nil, 1)
+    check(calls.prepared == 1 and calls.started == 1 and w.visits == 1 and w.surveys == 0, "prepared once, never the house survey")
+    answer = { false, "site_fire" }
+    go()
+    ended("site_fire", 2)
+    check(same(w.p, point(120, 112)) or same(w.p, origin), "a refusal goes back")
+    SC.GameplayUtil.gridSquare, entry = grid, plain
+end
+
 print("STORY_ADMISSION_PASS checks=" .. checks)

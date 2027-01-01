@@ -295,6 +295,7 @@ require "SCIdle"
 require "SCBroadcastMemory"
 require "SCBroadcastStudio"
 require "SCBroadcast"
+require "SCBroadcastStory"
 require "SCRescue"
 require "SCPatientCare"
 require "SCRescueOffers"
@@ -780,6 +781,7 @@ local function onInitGlobalModData(isNewGame)
         if SC.Scenarios and SC.ApiHost.save then
             SC.Scenarios.bindHost(SC.ApiHost.save.field("scenario", { depth = 4, entries = 64 }),
                 SC.ApiHost.peopleOwnerPresent)
+            if SC.BroadcastStory then SC.BroadcastStory.bind() end
         end
         if SC.ApiNotes and SC.ApiHost.save then SC.ApiNotes.bindHost() end
         if SC.ApiHost.save and SC.PreparedPlaces then

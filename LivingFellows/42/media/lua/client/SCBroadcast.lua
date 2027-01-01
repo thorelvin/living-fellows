@@ -30,11 +30,13 @@ end
 
 function B.isActive() return saved() ~= nil end
 
--- Called once, when the story is chosen for a new game.
-function B.begin()
+-- Called once, when the story is chosen for a new game. gentle: played
+-- without the ending in which Marla takes her own life.
+function B.begin(gentle)
     if saved() then return true end
     local raw = ModData.getOrCreate(B.KEY)
     raw.version, raw.active, raw.memory = 1, true, Memory.new()
+    raw.gentle = gentle == true
     store, doc = nil, nil
     return saved() ~= nil
 end
@@ -110,6 +112,8 @@ function B.message(clarity)
     keep()
     return message, reason
 end
+
+function B.isGentle() return saved() ~= nil and store.gentle == true end
 
 function B.memory() return saved() and doc or nil end
 

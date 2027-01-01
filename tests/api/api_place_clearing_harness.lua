@@ -378,6 +378,23 @@ SC.Lifecycle.publishClearFinished("cl.a1", "lf-clear:1:1", "cleared", nil, 0, 1.
 drain()
 check(#heardOne == heard, "an ending with an unknown outcome or a bad count is never delivered")
 
+-- A covered clear, behind a story start's black screen, also takes the ones in
+-- view, the ones after the player and the one halfway up a stair.
+do
+    local plain, covered = { skip = true, anyFloor = true, middle = true }, { skip = true, anyFloor = true, middle = true, covered = true }
+    local function clear(options)
+        local job = assert(SC.SpawnSafety.begin(cell:getGridSquare(140, 140, 0), player, 3, options))
+        for _ = 1, 20 do if SC.SpawnSafety.step(job) == "ready" then return job.removed, job.left end end
+        error("the clear never ends")
+    end
+    local zeds = { zombie(140.5, 140.5, 0, { seen = true }), zombie(141.5, 140.5, 0, { target = player }), zombie(140.5, 141.5, 0.5) }
+    local removed = clear(plain)
+    check(removed == 0, "an ordinary clear leaves all three: " .. removed)
+    removed = clear(covered)
+    check(removed == 3, "a covered one takes them: " .. removed)
+    check(#zeds == 3, "three were placed")
+end
+
 -- Nothing is saved.
 check(SC.SaveSections == nil or SC.SaveSections.get == nil or SC.SaveSections.get("placeClearing") == nil,
     "clears have no save section")

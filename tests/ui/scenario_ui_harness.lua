@@ -736,7 +736,7 @@ UI.reset()
 -- A site is a localized label on an offer. Its geometry stays outside the UI.
 local function siteChecks()
     local house = "North Muldraugh, two-storey house"
-    local travel = "You may travel briefly to this house while we check it. If you can't start there, you'll return to your regular starting location."
+    local travel = "You may travel briefly to this place while we check it. If you can't start there, you'll return to your regular starting location."
     local function details(row)
         local lines = {}
         for _, part in ipairs(row.detail) do lines[#lines + 1] = part.text end
@@ -776,19 +776,19 @@ local function siteChecks()
     check(window().lfButton.enable and detailText():find(house .. " " .. travel, 1, true),
         "the in-world offer also explains travel and the regular starting location")
     local scenarios = {
-        { "home_not_a_house", "This house or room is missing from the map." },
-        { "site_interrupted", "The house check was interrupted." },
-        { "home_unloaded", "The whole house couldn't be loaded." },
-        { "site_occupied", "This house is occupied or reserved." },
-        { "home_protected", "This house is occupied or reserved." },
-        { "site_explored", "There are signs of activity in this house." },
-        { "site_stash", "There are signs of activity in this house." },
+        { "home_not_a_house", "This place or room is missing from the map." },
+        { "site_interrupted", "The check was interrupted." },
+        { "home_unloaded", "The whole place couldn't be loaded." },
+        { "site_occupied", "This place is occupied or reserved." },
+        { "home_protected", "This place is occupied or reserved." },
+        { "site_explored", "There are signs of activity in this place." },
+        { "site_stash", "There are signs of activity in this place." },
         { "site_barricaded", "There's no clear starting spot or safe way out." },
         { "home_inaccessible", "There's no clear starting spot or safe way out." },
-        { "site_toxic", "It's dangerous inside this house." },
-        { "site_unsafe", "We couldn't confirm that this house is safe." },
-        { "site_claim_probe_limit", "We couldn't confirm that this house is safe." },
-        { "home_unknown", "We couldn't confirm that this house is safe." },
+        { "site_toxic", "It's dangerous in this place." },
+        { "site_unsafe", "We couldn't confirm that this place is safe." },
+        { "site_claim_probe_limit", "We couldn't confirm that this place is safe." },
+        { "home_unknown", "We couldn't confirm that this place is safe." },
     }
     for _, sample in ipairs(scenarios) do
         UI.dismiss()
@@ -814,7 +814,7 @@ end
 
 local function coverChecks()
     session(nil)
-    local heading = "Checking the house..."
+    local heading = "Checking the place..."
     local returning = "Returning to your starting location..."
     local house = "North Muldraugh, two-storey house"
     local function checkScreen(panel)

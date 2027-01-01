@@ -23,6 +23,9 @@ local Scenarios = {}
 SC.Scenarios = Scenarios
 
 local VERSION, MAX_LISTED, MAX_PEOPLE = 1, 8, 4
+-- LF's own stories stand after the add-ons' and don't use up their places.
+local MAX_OWN = 2
+local MAX_ROWS = MAX_LISTED + MAX_OWN
 local NEW_WORLD_HOURS, ARRIVAL_HOURS = 1, 24
 local RETRY_MS = 5000
 -- The search for a spot near the player: how far, how many squares, and how
@@ -35,6 +38,9 @@ local store, ownerPresent, previewRows, setupQuestion
 -- This world's record, or nil: never asked. unsaved: a change the store has
 -- not taken yet.
 local record, unsaved, fresh, returnPending
+-- Only LF's own stories are there: a world that didn't pick one in the
+-- new-game menu is never asked and keeps no record.
+local quiet
 local declined = {}
 local retryAt, spotsUsed = -math.huge, {}
 
@@ -81,9 +87,18 @@ end
 local function listed()
     local rows = {}
     for _, entry in ipairs(entries) do
-        if entry.enabled() then rows[#rows + 1] = entry end
+        if entry.enabled() and not entry.own then rows[#rows + 1] = entry end
+    end
+    for _, entry in ipairs(entries) do
+        if entry.enabled() and entry.own then rows[#rows + 1] = entry end
     end
     return rows
+end
+
+local function addonStories()
+    local count = 0
+    for _, entry in ipairs(entries) do if entry.enabled() and not entry.own then count = count + 1 end end
+    return count
 end
 
 local function write(value)
@@ -130,7 +145,9 @@ end
 -- data decides here whether its people can be made.
 function Scenarios.define(entry)
     if byId[entry.id] then return false, "scenario_name_taken", "name" end
-    if #entries >= MAX_LISTED then return false, "scenario_limit_reached", "name" end
+    local used = 0
+    for _, known in ipairs(entries) do if (known.own == true) == (entry.own == true) then used = used + 1 end end
+    if used >= (entry.own and MAX_OWN or MAX_LISTED) then return false, "scenario_limit_reached", "name" end
     if entry.outfit then
         local ok, index = pcall(SC.StoryOutfit.invalidItem, entry.outfit.clothes)
         if not ok then return false, "scenario_invalid", "outfit.clothes" end
@@ -164,7 +181,10 @@ function Scenarios.bindPreview(provider)
 end
 
 function Scenarios.preview()
-    return previewRows and previewRows(MAX_LISTED) or {}
+    local rows = previewRows and previewRows(MAX_LISTED) or {}
+    local own = SC.BroadcastStory and SC.BroadcastStory.rows() or {}
+    for index = 1, math.min(#own, MAX_OWN) do rows[#rows + 1] = own[index] end
+    return rows
 end
 
 local function checking()
@@ -175,6 +195,7 @@ local function reject(id, reason, pending)
     returnPending = pending
     if not id then return end
     declined[id] = reason or "site_unsafe"
+    quiet = nil
     if SC.ScenarioUI then SC.ScenarioUI.explainRejection(id) end
 end
 
@@ -195,7 +216,8 @@ function Scenarios.start()
     end
     if #listed() == 0 or not isNewWorld() then return end
     local question = { version = VERSION, state = "waiting" }
-    if write(question) then record, setupQuestion, fresh = question, question, true end
+    quiet = addonStories() == 0 or nil
+    if quiet or write(question) then record, setupQuestion, fresh = question, question, true end
 end
 
 local function offerRow(entry)
@@ -218,7 +240,7 @@ end
 -- The stories to choose from now, in add-on load order, or nil when there is
 -- nothing to ask. A row with a reason is shown but can't be picked.
 function Scenarios.offer()
-    if not record or record.state ~= "waiting" or checking() then return nil end
+    if not record or quiet or record.state ~= "waiting" or checking() then return nil end
     local rows, limit = {}, U().config("maxCompanions")
     for index, entry in ipairs(listed()) do
         local row = offerRow(entry)
@@ -232,7 +254,7 @@ end
 -- Returns the story's full ID and "chosen", or nil and waiting, none or
 -- not_offered.
 function Scenarios.current()
-    if not record then return nil, "not_offered" end
+    if not record or quiet then return nil, "not_offered" end
     if record.state == "chosen" then return record.id, "chosen" end
     if record.state == "waiting" and #listed() == 0 then return nil, "not_offered" end
     return nil, record.state
@@ -365,6 +387,12 @@ end
 -- request dismisses the picker, but remains waiting during inspection.
 local function choose(id, wear)
     if not record or record.state ~= "waiting" or checking() then return false, "scenario_not_waiting" end
+    if quiet then
+        if id == nil then record, quiet = nil, nil return true end
+        -- The answer may need a way back after an interrupted start.
+        if not write(record) then return false, "save_storage_unavailable" end
+        quiet = nil
+    end
     if id == nil then
         local answer = { version = VERSION, state = "none" }
         if not write(answer) then return false, "save_storage_unavailable" end
@@ -420,7 +448,7 @@ function Scenarios.applySetup(rows, id, wear)
     if not setupQuestion or record ~= setupQuestion then return false, "scenario_not_waiting" end
     setupQuestion = nil
     if type(rows) ~= "table" or getmetatable(rows) ~= nil
-        or not SC.StableValue.denseArray(rows, "rows", nil, MAX_LISTED, 1) then
+        or not SC.StableValue.denseArray(rows, "rows", nil, MAX_ROWS, 1) then
         return false, "scenario_not_found"
     end
     if id ~= nil then
@@ -451,7 +479,7 @@ end
 function Scenarios.debugOffer()
     if not U().debugMode() then return false, "debug_mode_required" end
     if checking() then return false, "story_starting" end
-    if #listed() == 0 then return false, "no_stories" end
+    if addonStories() == 0 then return false, "no_stories" end
     for _, person in ipairs(record and record.people or {}) do
         if person.state == "waiting" or person.state == "arriving" then return false, "story_starting" end
     end
@@ -463,12 +491,12 @@ function Scenarios.debugOffer()
 end
 
 -- How many stories the add-ons have now.
-function Scenarios.count() return #listed() end
+function Scenarios.count() return addonStories() end
 
 -- LF's first visitor waits for the answer and for a story's people; the
 -- first of them to join ends the visit for good (FirstMeeting.recruited).
 function Scenarios.keepsVisitorAway()
-    if not record then return false end
+    if not record or quiet then return false end
     if record.state == "waiting" then return checking() or #listed() > 0 end
     for _, person in ipairs(record.people or {}) do
         if person.state == "waiting" or person.state == "arriving" then return true end
@@ -626,6 +654,7 @@ end
 function Scenarios.reset()
     if SC.StoryAdmission then SC.StoryAdmission.reset() end
     setupQuestion, fresh, declined, returnPending = nil, false, {}, nil
+    quiet = nil
     record, unsaved, retryAt, spotsUsed = nil, false, -math.huge, {}
 end
 

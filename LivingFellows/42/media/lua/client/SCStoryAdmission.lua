@@ -171,8 +171,10 @@ local function returning(job)
     finish(job, job.reason)
 end
 
+-- site.wing is LF's own hand-listed check (SCBroadcastStudio) for a building
+-- the ordinary survey is too small for. An add-on's site never has one.
 local function survey(job)
-    local scan, reason = SC.StorySites.start(job.entry.site, #job.entry.people + 1, job.player)
+    local scan, reason = (job.entry.site.wing or SC.StorySites).start(job.entry.site, #job.entry.people + 1, job.player)
     if not scan then return returnTrip(job, reason) end
     stage(job, "survey")
     job.scan, job.paused = scan, true
@@ -187,13 +189,24 @@ local function approach(job)
     if not p:isOutside() or square:getBuilding() or not landing(square, p) then
         return returnTrip(job, "site_unsafe")
     end
+    local wing = job.entry.site.wing
+    if wing then
+        -- The building's dead arrive a few seconds after its walls.
+        if not wing.loaded() then job.loadedAt = nil return end
+        if not job.loadedAt then
+            wing.prepare()
+            job.loadedAt = U().nowMs()
+        end
+        if U().nowMs() - job.loadedAt < wing.settleMs then return end
+        return survey(job)
+    end
     if not edges(job.place) then return end
     if not SC.SpawnSafety.checkArrival(square) then return returnTrip(job, "site_unsafe") end
     survey(job)
 end
 
 local function inspect(job)
-    local ready, result = SC.StorySites.step(job.scan)
+    local ready, result = (job.entry.site.wing or SC.StorySites).step(job.scan)
     if ready == nil then return end
     if not ready then return returnTrip(job, result) end
     local at, p = result.player, job.player
@@ -214,6 +227,15 @@ local function start(job)
     local origin = here(p)
     if p:isBlockMovement() or p:getModData()[TRIP] or not valid(origin) or not onSquare(p, origin) then
         return finish(job, "site_interrupted")
+    end
+    if site.wing then
+        job.trip = { version = 1, id = job.id, origin = origin, target = { x = road.x, y = road.y, z = road.z } }
+        p:getModData()[TRIP] = job.trip
+        p:setBlockMovement(true)
+        if not p:isBlockMovement() then return finish(job, "site_interrupted") end
+        job.locked = true
+        stage(job, "approach")
+        return p:teleportTo(road.x, road.y, road.z)
     end
     local place = SC.PlaceBuildings.resolve(site.building, true, true)
     local room = grid:getRoomAt(at.x, at.y, at.z)

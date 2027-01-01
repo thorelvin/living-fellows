@@ -58,23 +58,23 @@ end
 
 local function siteRefusal(reason)
     if reason == "home_not_a_house" or reason == "home_has_no_ground_floor" then
-        return U().text("UI_SC_Story_SiteMissing", "This house or room is missing from the map. Choose another story or normal play.")
+        return U().text("UI_SC_Story_SiteMissing", "This place or room is missing from the map. Choose another story or normal play.")
     elseif reason == "site_interrupted" then
-        return U().text("UI_SC_Story_SiteInterrupted", "The house check was interrupted. Choose another story or normal play.")
+        return U().text("UI_SC_Story_SiteInterrupted", "The check was interrupted. Choose another story or normal play.")
     elseif reason == "home_unloaded" then
-        return U().text("UI_SC_Story_SiteUnloaded", "The whole house couldn't be loaded. Choose another story or normal play.")
+        return U().text("UI_SC_Story_SiteUnloaded", "The whole place couldn't be loaded. Choose another story or normal play.")
     elseif reason == "site_occupied" or reason == "site_claimed" or reason == "home_claimed"
         or reason == "home_in_camp" or reason == "home_safehouse" or reason == "home_protected" then
-        return U().text("UI_SC_Story_SiteTaken", "This house is occupied or reserved. Choose another story or normal play.")
+        return U().text("UI_SC_Story_SiteTaken", "This place is occupied or reserved. Choose another story or normal play.")
     elseif reason == "site_visited" or reason == "site_explored" or reason == "site_special"
         or reason == "site_stash" or reason == "site_remains" then
-        return U().text("UI_SC_Story_SiteDisturbed", "There are signs of activity in this house. Choose another story or normal play.")
+        return U().text("UI_SC_Story_SiteDisturbed", "There are signs of activity in this place. Choose another story or normal play.")
     elseif reason == "home_inaccessible" or reason == "home_no_clear_square" or reason == "site_barricaded" then
         return U().text("UI_SC_Story_SiteBlocked", "There's no clear starting spot or safe way out. Choose another story or normal play.")
     elseif reason == "site_fire" or reason == "home_burned" or reason == "site_toxic" then
-        return U().text("UI_SC_Story_SiteDanger", "It's dangerous inside this house. Choose another story or normal play.")
+        return U().text("UI_SC_Story_SiteDanger", "It's dangerous in this place. Choose another story or normal play.")
     end
-    return U().text("UI_SC_Story_SiteUnsafe", "We couldn't confirm that this house is safe. Choose another story or normal play.")
+    return U().text("UI_SC_Story_SiteUnsafe", "We couldn't confirm that this place is safe. Choose another story or normal play.")
 end
 
 -- What stands under a story's description: how many join, or why it can't be
@@ -118,7 +118,7 @@ end
 local function describeStory(row)
     row.joins, row.settings = peopleLine(row), {}
     if row.site then
-        row.travel = U().text("UI_SC_Story_SiteTravel", "You may travel briefly to this house while we check it. If you can't start there, you'll return to your regular starting location.")
+        row.travel = U().text("UI_SC_Story_SiteTravel", "You may travel briefly to this place while we check it. If you can't start there, you'll return to your regular starting location.")
     end
     if row.wear ~= nil then
         row.playerLook = U().text("UI_SC_Story_PlayerLook", "Your optional outfit")
@@ -641,7 +641,7 @@ function UI.showSite(name)
         cover:setWantKeyEvents(true)
         cover:bringToTop()
     end
-    cover.lfHeading = U().text("UI_SC_Story_SiteChecking", "Checking the house...")
+    cover.lfHeading = U().text("UI_SC_Story_SiteChecking", "Checking the place...")
     cover.lfSite, cover.lfParts = name, nil
 end
 

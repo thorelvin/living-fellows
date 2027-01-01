@@ -19,9 +19,10 @@ local function covers(job,dx,dy)
     if not job.middle then return inRadius(dx,dy,job.radius) end
     return inRadius(math.max(0,math.abs(dx)-0.5),math.max(0,math.abs(dy)-0.5),job.reach)
 end
-function S.canClear(zombie,player)
+function S.canClear(zombie,player,covered)
     if not livingZombie(zombie) then return false end
     if SC.Actor and SC.Actor.isCompanion and SC.Actor.isCompanion(zombie) then return false end
+    if covered==true then return true end
     -- Never dissolve somebody's active fight or a visible actor.
     if select(1,U().call(zombie,"getTarget"))~=nil then return false end
     if player then
@@ -35,7 +36,8 @@ end
 -- options.skip leaves zombies that may not be cleared and counts them in
 -- job.left instead of refusing the pass; options.anyFloor allows a spot above
 -- or below the ground floor; options.middle measures the exact radius from the
--- square's middle.
+-- square's middle. options.covered is for a story start behind its black
+-- screen, before the game has begun: nobody can see or be in a fight yet.
 function S.begin(square,player,radius,options)
     options=type(options)=="table" and options or {}
     local x,y,z=U().position(square)
@@ -48,10 +50,12 @@ function S.begin(square,player,radius,options)
     local shift=middle and 0.5 or 0
     return {x=x,y=y,z=z,radius=radius,player=player,cell=cell,dx=-radius,dy=-radius,
         phase="scan",items={},known={},started=U().nowMs(),removed=0,index=1,
-        skip=options.skip==true,left=0,middle=middle,reach=middle and exact or radius,cx=x+shift,cy=y+shift}
+        covered=options.covered==true,skip=options.skip==true,left=0,middle=middle,reach=middle and exact or radius,cx=x+shift,cy=y+shift}
 end
 local function inside(job,zombie)
     local x,y,z=U().position(zombie)
+    -- Halfway up a stair is neither floor. A covered clear counts it as the lower.
+    if z and job.covered then z=math.floor(z) end
     return x and z==job.z and inRadius(x-(job.cx or job.x),y-(job.cy or job.y),job.reach or job.radius)
 end
 function S.step(job)
@@ -66,7 +70,7 @@ function S.step(job)
                 local zombie=select(1,U().call(job.list,"get",job.listIndex))
                 job.listIndex=job.listIndex+1;objects=objects+1
                 if zombie and livingZombie(zombie) and inside(job,zombie) then
-                    local clearable=S.canClear(zombie,job.player)
+                    local clearable=S.canClear(zombie,job.player,job.covered)
                     if not clearable and not job.skip then return "failed","spawn_safety_active_threat" end
                     if not job.known[zombie] then
                         if not clearable then
@@ -96,7 +100,7 @@ function S.step(job)
     while job.phase=="clear" and job.index<=#job.items and applied<16 do
         local zombie=job.items[job.index];job.index=job.index+1;applied=applied+1
         if inside(job,zombie) and not U().isDead(zombie) then
-            if not S.canClear(zombie,job.player) then
+            if not S.canClear(zombie,job.player,job.covered) then
                 if not job.skip then return "failed","spawn_safety_changed" end
                 job.left=job.left+1
             else

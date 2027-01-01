@@ -1556,6 +1556,47 @@ do
     check(not F.wants(), "a first visitor waits if recovery must resume later")
     SC.StoryAdmission = original
 end
+-- LF's own stories: offered in the new-game menu, never asked about.
+do
+    local original, asked, back = SC.StoryAdmission, nil, nil
+    SC.StoryAdmission = { busy = function() return asked ~= nil end, reset = function() asked = nil end,
+        recover = function() back = true end,
+        begin = function(entry, commit, refuse) asked = { entry = entry, commit = commit, refuse = refuse } return true end }
+    local wing, runs, id = {}, 0, "living-fellows:own"
+    local function own(name)
+        return { own = true, id = "living-fellows:" .. name, owner = Host.STORY_OWNER, name = name, label = "Own", description = "Words.",
+            people = { { key = "marla", how = "appear", identity = { gender = "female" } } }, content = { survivors = false },
+            site = { label = "There", at = { x = 1, y = 1, z = 1 }, approach = { x = 9, y = 9, z = 1 }, wing = wing },
+            siteKey = "there", enabled = function() return true end, run = function() runs = runs + 1 end }
+    end
+    local row = { id = id, label = "Own", description = "Words.", people = 1, content = { "survivors" }, site = "There", siteKey = "there" }
+    SC.BroadcastStory = { rows = function() return { row } end }
+    check(S.define(own("own")), "an own story has room beside eight from add-ons")
+    check(S.define(own("second")) and select(2, S.define(own("third"))) == "scenario_limit_reached", "two at most")
+    world()
+    local rows = S.preview()
+    check(rows[#rows] == row, "the menu lists it last")
+    check(saved() == nil and not S.offer() and select(2, S.current()) == "not_offered" and F.wants()
+        and S.count() == 0, "a world that didn't pick it is not asked, keeps nothing and has its visitor")
+    check(S.applySetup(rows, nil) and saved() == nil and not S.offer(), "normal play leaves no trace")
+    world()
+    check(S.applySetup(rows, id) and saved().state == "waiting" and asked.entry.site.wing == wing and not F.wants(),
+        "a choice is saved before the journey, with its own check")
+    reload()
+    check(back == true, "an interrupted journey finds its way back after a reload")
+    world()
+    assert(S.applySetup(rows, id))
+    local refuse = asked.refuse asked = nil refuse(id, "home_unloaded")
+    check(S.offer() and S.offer()[1].reason == "home_unloaded", "a refusal is explained and asks again")
+    check(S.choose(nil) and saved().state == "none", "then normal play can be picked")
+    world()
+    assert(S.applySetup(rows, id))
+    local commit = asked.commit asked = nil
+    check(commit({ player = { x = 1, y = 1, z = 1 }, people = { { x = 2, y = 1, z = 1 } } }) and saved().id == id
+        and runs == 1 and S.blocks("survivors") and not S.blocks("bandits"), "the story begins and keeps the others away")
+    check(Host.peopleOwnerPresent(Host.STORY_OWNER) == true, "its people always have an owner")
+    SC.StoryAdmission, SC.BroadcastStory = original, nil
+end
 debugMode = false
 world()
 check(saved() == nil, "and a new world without stories keeps no record")

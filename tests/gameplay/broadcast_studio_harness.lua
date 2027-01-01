@@ -87,4 +87,42 @@ refused("studio_changed", function() doors[2].padlock = true end)
 refused("studio_changed", function() doors[3].code = 123 end)
 refused("studio_changed", function() doors[#doors + 1] = { from = at(2), to = at(3), isBarricaded = function() return false end } end)
 refused("studio_changed", function() at(1).room = "kitchen" end)
+-- The start's own steps: fill the rooms, read, clear while covered, read again.
+build()
+local spotted, kitchen = {}, {}
+local cell = { roomSpotted = function(_, room) spotted[#spotted + 1] = room end }
+getCell = function() return cell end
+local studio, hall = { "studio" }, { "hall" }
+for index, step in ipairs(way) do
+    local room = step.z == 3 and studio or step.z == 2 and index < 28 and hall or nil
+    at(index).getRoom = function() return room end
+end
+check(Studio.prepare() == 2 and spotted[1] == studio and spotted[2] == hall, "each room on the way is filled once")
+local begun, outcome = {}, "ready"
+SC.SpawnSafety = { begin = function(square, player, radius, options)
+        check(options.covered and options.skip and options.anyFloor and options.middle, "a covered clear on every floor")
+        begun[#begun + 1] = radius return { removed = 3, waits = 1 } end,
+    step = function(job) if job.waits > 0 then job.waits = job.waits - 1 return "pending" end return outcome end }
+for _, circle in ipairs(Studio.clearing()) do squares[key(circle.x, circle.y, circle.z)] = squares[key(circle.x, circle.y, circle.z)] or {} end
+local function run()
+    local job = assert(Studio.start(nil, 2, {}))
+    begun = {}
+    for _ = 1, 60 do local ready, result = Studio.step(job) if ready ~= nil then return ready, result, job end end
+    error("the start never ends")
+end
+local ready, plan, job = run()
+check(ready and job.removed == 15 and #begun == 5 and job.room == studio, "all five circles, then the plan")
+check(plan.player.x == Studio.player.x and #plan.people == 1 and plan.people[1].x == Studio.marla.x
+    and plan.people[1] ~= Studio.marla, "the player and Marla have their places")
+outcome = "failed"
+ready, plan = run()
+check(ready == false and plan == "site_unsafe", "a clear that fails refuses the start")
+outcome = "ready"
+at(13).fire = true
+ready, plan = run()
+check(ready == false and plan == "site_fire" and #begun == 0, "nothing is cleared when the way is bad")
+check(Studio.start(nil, 1, {}) == nil, "only the player and Marla")
+check(Studio.loaded(), "a bad way is still loaded")
+at(13).fire, at(#way).here = nil, false
+check(not Studio.loaded(), "a missing street is not")
 print("BROADCAST_STUDIO_PASS checks=" .. passed)

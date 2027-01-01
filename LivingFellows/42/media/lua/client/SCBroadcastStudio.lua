@@ -2,8 +2,9 @@
 -- The Last Broadcast starts in the Irvington radio studio. That building has
 -- more than a hundred rooms, so the ordinary story survey (SCStorySites)
 -- refuses it. This reads one hand-listed way instead: the studio, the stairs
--- and the terraces down to the street. It only reads. It changes no lock,
--- square or zombie, and nothing but this story uses it.
+-- and the terraces down to the street. It changes no lock or square. Zombies
+-- on that way are removed once, behind the black screen, before the player
+-- appears, and never again. Nothing but this story uses it.
 local SC = LivingFellows
 local Studio = {}
 SC.BroadcastStudio = Studio
@@ -12,9 +13,12 @@ local UNLOADED, CHANGED, DANGER = "studio_unloaded", "studio_changed", "studio_d
 
 Studio.room = "broadcasting"
 Studio.player = { x = 880, y = 13045, z = 3 }
--- The chair in the glass booth, in front of the radio.
-Studio.marla = { x = 883, y = 13044, z = 3 }
+-- In the glass booth, beside the radio and her chair.
+Studio.marla = { x = 883, y = 13045, z = 3 }
 Studio.radio = { x = 884, y = 13044, z = 3 }
+-- The lower terrace: open air, out of the street's reach, nobody on it.
+Studio.approach = { x = 890, y = 13045, z = 1 }
+Studio.settleMs = 4000
 Studio.street = { x = 896, y = 13043, z = 0 }
 
 -- Every square in walking order. door: the edge from the square before has a
@@ -106,6 +110,66 @@ function Studio.clearing()
         { x = 890, y = 13043, z = 1, radius = 8 },
         { x = 896, y = 13043, z = 0, radius = 20 },
     }
+end
+
+function Studio.loaded()
+    local okay, reason = Studio.check()
+    return okay or reason ~= UNLOADED
+end
+
+-- The game puts a room's zombies in it once, when somebody first sees it.
+-- Let it do that now for the rooms on the way, so the one clear finds them.
+-- Otherwise they turn up around the player just after the screen opens.
+function Studio.prepare()
+    local seen, count = {}, 0
+    for _, step in ipairs(way) do
+        local square = SC.GameplayUtil.gridSquare(step[1], step[2], step[3])
+        local room = square and SC.GameplayUtil.call(square, "getRoom")
+        if room and not seen[room] then
+            seen[room], count = true, count + 1
+            SC.GameplayUtil.call(getCell(), "roomSpotted", room)
+        end
+    end
+    return count
+end
+
+-- SCStoryAdmission's survey calls: one small step a frame while the game
+-- stands still. The way is read, cleared, then read again.
+local REFUSALS = { [UNLOADED] = "home_unloaded", [CHANGED] = "home_inaccessible", [DANGER] = "site_fire" }
+
+function Studio.start(_, count, player)
+    if count ~= 2 or not player then return nil, "site_unsafe" end
+    return { player = player, circles = Studio.clearing(), index = 0, removed = 0 }
+end
+
+function Studio.step(job)
+    if job.index == 0 then
+        local okay, reason = Studio.check()
+        if not okay then return false, REFUSALS[reason] end
+        job.index = 1
+        return nil
+    end
+    local circle = job.circles[job.index]
+    if circle then
+        if not job.clear then
+            local square = SC.GameplayUtil.gridSquare(circle.x, circle.y, circle.z)
+            job.clear = square and SC.SpawnSafety.begin(square, job.player, circle.radius,
+                { skip = true, anyFloor = true, middle = true, covered = true })
+            if not job.clear then return false, "home_unloaded" end
+        end
+        local state = SC.SpawnSafety.step(job.clear)
+        if state == "pending" then return nil end
+        if state ~= "ready" then return false, "site_unsafe" end
+        job.removed = job.removed + (job.clear.removed or 0)
+        job.index, job.clear = job.index + 1, nil
+        return nil
+    end
+    local okay, result = Studio.check()
+    if not okay then return false, REFUSALS[result] end
+    job.room = SC.GameplayUtil.call(SC.GameplayUtil.gridSquare(Studio.player.x, Studio.player.y, Studio.player.z), "getRoom")
+    local player, marla = Studio.player, Studio.marla
+    return true, { player = { x = player.x, y = player.y, z = player.z },
+        people = { { x = marla.x, y = marla.y, z = marla.z } }, key = result }
 end
 
 return Studio

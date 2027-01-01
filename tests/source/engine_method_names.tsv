@@ -1113,6 +1113,7 @@ resetModel	jar
 resetModelNextFrame	jar
 restoreWeaponType	jar
 returnOwnershipOfEmitter	jar
+roomSpotted	jar
 scratched	jar
 seePage	jar
 sendObjectChange	jar
