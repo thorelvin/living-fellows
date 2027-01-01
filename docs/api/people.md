@@ -56,6 +56,26 @@ Read the person first, then the request.
 
 `lf.people.get(id)` reads a companion, an add-on stranger or a member of add-on Folk. Find the exact contacting Folk member in `folk.met.person` when present. A neutral person has no companion order or camp role. Treat physical details that are absent while an actor is unloaded as unknown.
 
+## Dress someone in saved clothes
+
+Clothes in `appearance.clothes` can carry a `tint`, `texture` and `baseTexture`. Each item supports only some of them, and the game returns a tint even for an item that can't be tinted. Before you save a style, ask the item what it supports:
+
+```lua
+local function styleOf(item)
+    local entry, kind, look = { type = item:getFullType() }, item:getClothingItem(), item:getVisual()
+    if not kind or not look then return entry end
+    if kind:getTextureChoices():size() > 0 and look:getTextureChoice() >= 0 then entry.texture = look:getTextureChoice() end
+    if kind:getBaseTextures():size() > 0 and look:getBaseTexture() >= 0 then entry.baseTexture = look:getBaseTexture() end
+    if kind:getAllowRandomTint() then
+        local color = look:getTint()
+        if color then entry.tint = { color:getRedFloat(), color:getGreenFloat(), color:getBlueFloat() } end
+    end
+    return entry
+end
+```
+
+A style the item doesn't support returns `nil, "spawn_invalid"` and the field, such as `appearance.clothes[3].tint`. In Living Fellows 0.27.523 and older, the spawn was accepted and then failed with `spawn_interrupted`.
+
 ## Read a starting injury
 
 If your story [starts with a broken leg](story-starts.md#start-with-a-broken-leg), use `local person = lf.people.get(id)` and then `local injury = person and person.injury`. Only the add-on that brought in this named companion can read the injury. The same reading can become available if the player accepts help for a named recruit who breaks a lower leg later. Each call gives a fresh copy.

@@ -19,6 +19,8 @@ local kinds = {
     ["Base.Crowbar"] = { weapon = true },
     ["Base.Bandage"] = {},
     ["Base.Tshirt_DefaultTEXTURE"] = { clothes = true },
+    ["Base.JacketLong_Doctor"] = { clothes = true, asset = { tint = false, choices = 1, base = 0 } },
+    ["Base.Tshirt_TINT"] = { clothes = true, asset = { tint = true, choices = 0, base = 3 } },
     ["Base.MakeUp_CamoFullFace1"] = { visual = true },
 }
 local function findItem(_, name)
@@ -28,6 +30,12 @@ local function findItem(_, name)
         getFullName = function() return name end,
         getBodyLocation = function() return kind.clothes and "Torso" or nil end,
         getClothingItem = function() return kind.visual and "Camo" or nil end,
+        getClothingItemAsset = function()
+            local function list(count) return { size = function() return count end } end
+            return kind.asset and { getAllowRandomTint = function() return kind.asset.tint end,
+                getTextureChoices = function() return list(kind.asset.choices) end,
+                getBaseTextures = function() return list(kind.asset.base) end } or nil
+        end,
         isItemType = function(self, category) return kind.weapon == true and category == ItemType.WEAPON end,
         isRanged = function() return kind.ranged == true end,
     }
@@ -169,6 +177,17 @@ invalid({ identity = identity, skills = { Missing = 3 } }, "skills.Missing")
 invalid({ identity = identity, kit = { "Base.Missing" } }, "kit[1]")
 invalid({ identity = identity, weapon = { type = "Base.Bandage" } }, "weapon.type")
 invalid({ identity = identity, appearance = { clothes = { "Base.Bandage" } } }, "appearance.clothes[1]")
+-- A style the item can't have is refused at its own field, before anyone arrives.
+local function styled(kind, field, value) return { identity = identity, appearance = { clothes = { "Base.Tshirt_DefaultTEXTURE", { type = kind, [field] = value } } } } end
+invalid(styled("Base.JacketLong_Doctor", "tint", { 1, 1, 1 }), "appearance.clothes[2].tint")
+invalid(styled("Base.JacketLong_Doctor", "baseTexture", 0), "appearance.clothes[2].baseTexture")
+invalid(styled("Base.JacketLong_Doctor", "texture", 1), "appearance.clothes[2].texture")
+invalid(styled("Base.Tshirt_TINT", "baseTexture", 3), "appearance.clothes[2].baseTexture")
+for _, fits in ipairs({ styled("Base.JacketLong_Doctor", "texture", 0), styled("Base.Tshirt_TINT", "tint", { 1, 0, 0 }),
+    styled("Base.Tshirt_TINT", "baseTexture", 2), styled("Base.Tshirt_DefaultTEXTURE", "tint", nil) }) do
+    fits.appearance.clothes[1] = nil fits.appearance.clothes = { fits.appearance.clothes[2] }
+    check(SC.PeopleSetup.validate(fits) ~= nil, "a style the item has is accepted")
+end
 invalid({ identity = identity, weapon = { type = "Base.Crowbar", loaded = true } }, "weapon.loaded")
 
 -- Add-on API starting relationship: whole numbers 0-50 seeded into the saved
