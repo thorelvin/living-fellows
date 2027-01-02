@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.532 - Where to start
+
+Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
+
+- For mod makers: the modding guide now opens with an overview of all 15 example add-ons. It says what each one shows, how hard it is and what to copy from it.
+- Two new short recipes to copy: a Strange Folk person you can talk to, and a camp job that saves its progress.
+- Nothing changes in the game itself.
+
 ## 0.27.531 - On your left!
 
 Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
