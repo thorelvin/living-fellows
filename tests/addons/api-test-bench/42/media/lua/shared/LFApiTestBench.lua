@@ -142,6 +142,7 @@ B.eventOrder = {
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
     "place.entered", "place.left", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
     "scenario.started", "quest.dropped", "timer.finished", "rescue.changed",
+    "group.appeared", "group.met", "group.changed", "group.gone",
 }
 B.eventSpec = {
     ["game.ready"] = { need = { firstLoad = F, worldAgeHours = N },
@@ -207,6 +208,14 @@ B.eventSpec = {
         hint = "In More > Notebook, let the spare bench note go." },
     ["timer.finished"] = { need = { name = S, hoursLate = N },
         hint = "The bench alarm rings after one game minute." },
+    ["group.appeared"] = { need = { name = S, kind = S, standing = S },
+        hint = "Comes once when a bench household or camp appears in the world." },
+    ["group.met"] = { need = { name = S, kind = S, standing = S },
+        hint = "Walk up to the bench household." },
+    ["group.changed"] = { need = { name = S, kind = S, standing = S, previous = S }, may = { cause = S },
+        hint = "Steal from the bench household, or stay after its last warning." },
+    ["group.gone"] = { need = { name = S, kind = S, outcome = S },
+        hint = "Comes when nobody is left in the bench household." },
 }
 
 local function payloadProblem(spec, payload)

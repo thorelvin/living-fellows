@@ -130,6 +130,22 @@ local hooks = {
         if fn then Lifecycle.on("quest.dropped", "api", fn)
         else Lifecycle.off("quest.dropped", "api") end
     end,
+    ["group.appeared"] = function(fn)
+        if fn then Lifecycle.on("group.appeared", "api", fn)
+        else Lifecycle.off("group.appeared", "api") end
+    end,
+    ["group.met"] = function(fn)
+        if fn then Lifecycle.on("group.met", "api", fn)
+        else Lifecycle.off("group.met", "api") end
+    end,
+    ["group.changed"] = function(fn)
+        if fn then Lifecycle.on("group.changed", "api", fn)
+        else Lifecycle.off("group.changed", "api") end
+    end,
+    ["group.gone"] = function(fn)
+        if fn then Lifecycle.on("group.gone", "api", fn)
+        else Lifecycle.off("group.gone", "api") end
+    end,
     ["clear.finished"] = function(fn)
         if fn then Lifecycle.on("clear.finished", "api", fn)
         else Lifecycle.off("clear.finished", "api") end
@@ -374,6 +390,28 @@ local function copyScenario(source)
     return copy
 end
 
+local groupFacts = {
+    kind = { household = true, bandits = true },
+    standing = { wary = true, tolerated = true, trusted = true, hostile = true },
+    cause = { weapon = true, trespass = true, theft = true, violence = true, murder = true, story = true, other = true },
+    outcome = { destroyed = true, dispersed = true },
+}
+
+-- group.appeared, group.met, group.changed and group.gone.
+local function copyGroup(name, source)
+    if not SC.StableValue.isAddonName(source.name) then return end
+    local copy = { name = source.name }
+    for _, field in ipairs(Lifecycle.contracts[name].payload) do
+        local value = source[field]
+        if field ~= "name" and (value ~= nil or field ~= "cause") then
+            if not groupFacts[field == "previous" and "standing" or field][value] then return end
+            copy[field] = value
+        end
+    end
+    return copy
+end
+local groupEvents = { ["group.appeared"] = true, ["group.met"] = true, ["group.changed"] = true, ["group.gone"] = true }
+
 local function copyPlace(source, found)
     local x, y, z = source.x, source.y, source.z
     if not SC.StableValue.isFinite(x) or x % 1 ~= 0 or math.abs(x) > 1000000 then return end
@@ -417,6 +455,7 @@ end
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
+    if groupEvents[name] then return copyGroup(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
     if name == "rescue.changed" then return copyRescue(source) end
     if name == "timer.finished" then

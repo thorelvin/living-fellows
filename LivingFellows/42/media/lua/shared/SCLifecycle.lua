@@ -119,6 +119,18 @@ Lifecycle.contracts = {
     ["quest.dropped"] = { kind = "notify", public = true, audience = "owner",
         payload = { "name" },
         senders = { "SCLifecycle.Lifecycle.publishQuestDropped" } },
+    ["group.appeared"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "kind", "standing" },
+        senders = { "SCLifecycle.Lifecycle.publishGroupAppeared" } },
+    ["group.met"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "kind", "standing" },
+        senders = { "SCLifecycle.Lifecycle.publishGroupMet" } },
+    ["group.changed"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "kind", "standing", "previous", "cause" },
+        senders = { "SCLifecycle.Lifecycle.publishGroupChanged" } },
+    ["group.gone"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "kind", "outcome" },
+        senders = { "SCLifecycle.Lifecycle.publishGroupGone" } },
     ["clear.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "removed", "left" },
         senders = { "SCLifecycle.Lifecycle.publishClearFinished" } },
@@ -316,6 +328,32 @@ end
 function Lifecycle.publishQuestDropped(owner, name)
     if Lifecycle.has("quest.dropped") then
         Lifecycle.notify("quest.dropped", { name = name }, { owner = owner })
+    end
+end
+
+-- What happened to an add-on's own group (SCAddonGroups.tell).
+function Lifecycle.publishGroupAppeared(owner, name, kind, standing)
+    if Lifecycle.has("group.appeared") then
+        Lifecycle.notify("group.appeared", { name = name, kind = kind, standing = standing }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishGroupMet(owner, name, kind, standing)
+    if Lifecycle.has("group.met") then
+        Lifecycle.notify("group.met", { name = name, kind = kind, standing = standing }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishGroupChanged(owner, name, kind, standing, previous, cause)
+    if Lifecycle.has("group.changed") then
+        Lifecycle.notify("group.changed",
+            { name = name, kind = kind, standing = standing, previous = previous, cause = cause }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishGroupGone(owner, name, kind, outcome)
+    if Lifecycle.has("group.gone") then
+        Lifecycle.notify("group.gone", { name = name, kind = kind, outcome = outcome }, { owner = owner })
     end
 end
 

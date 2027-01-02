@@ -3658,13 +3658,19 @@ function Factions.markDiscovered(id)
     return true
 end
 
+local function standingMoved(group, before, reason)
+    if group.addon and SC.AddonGroups then SC.AddonGroups.noteStanding(group, before, reason) end
+end
+
 function Factions.adjustStanding(id, delta, reason)
     local group = groups[id]
     if not group then return false, "faction_unavailable" end
     if group.permanentHostility then return false, "permanent_hostility" end
+    local before = group.standing
     group.reputation = math.max(-100, math.min(100,
         (tonumber(group.reputation) or -20) + (tonumber(delta) or 0)))
     group.standing = standingForReputation(group.reputation, group.permanentHostility)
+    standingMoved(group, before, reason)
     group.lastInteractionDay = worldDay()
     appendBounded(group.history, {
         day = worldDay(), kind = "standing_changed", delta = delta, reason = tostring(reason or "unknown"),
@@ -3675,7 +3681,8 @@ function Factions.adjustStanding(id, delta, reason)
     return true, group.standing
 end
 
-function Factions.forceStanding(id, standing)
+-- reason: an offense kind, for the add-on whose group this is.
+function Factions.forceStanding(id, standing, reason)
     local group = groups[id]
     if not group or group.lifecycle == "departed" or not standingValues[standing] then
         return false, "invalid_standing"
@@ -3686,9 +3693,27 @@ function Factions.forceStanding(id, standing)
     group.permanentHostility = standing == "Hostile" and group.permanentHostility or false
     group.reputation = standing == "Trusted" and 40 or standing == "Tolerated" and 10
         or standing == "Hostile" and -70 or -20
+    local before = group.standing
     group.standing = standing
+    standingMoved(group, before, reason)
     group.lifecycle = standing == "Hostile" and "hostile" or "settled"
     return true, standing
+end
+
+-- A story decides how its own household feels (lf.groups.setStanding). To
+-- forgive clears everything that would turn them again at once: old offenses, a
+-- running trespass and a blow struck just before somebody dies.
+function Factions.settleStanding(group, standing)
+    if standing ~= "Hostile" then
+        for _, offense in ipairs(group.offenses or {}) do offense.forgiven = true end
+        for _, member in ipairs(group.members or {}) do
+            if member.actorId then recentPlayerAttacks[member.actorId] = nil end
+        end
+        group.permanentHostility = false
+        group.warningLevel, group.trespassRecorded, group.alertUntil = nil, nil, nil
+        group.trespassStartedAt, group.trespassElapsedMs = nil, nil
+    end
+    return Factions.forceStanding(group.id, standing, "story")
 end
 
 function Factions.noteOffense(id, kind, severity)
@@ -3721,7 +3746,9 @@ function Factions.noteOffense(id, kind, severity)
     if permanent then
         group.permanentHostility = true
         group.reputation = -100
+        local before = group.standing
         group.standing = "Hostile"
+        standingMoved(group, before, kind)
         group.lifecycle = "hostile"
         return true, "permanent_hostility"
     end
@@ -3768,7 +3795,9 @@ function Factions.reconcile(id, parcelValue)
     if (tonumber(parcelValue) or 0) < required then return false, "restitution_too_small" end
     for _, offense in ipairs(group.offenses or {}) do offense.forgiven = true end
     group.reputation = -20
+    local before = group.standing
     group.standing = "Wary"
+    standingMoved(group, before, "reconciled")
     group.lifecycle = "settled"
     return true, "relations_reopened"
 end
@@ -5066,6 +5095,7 @@ local function pulseBackground(player, current, remainingBudget)
     if pulse.phase == "observations" then
         local _, reason, incomplete = observeContainerTransfers(current, remainingBudget, pulse)
         if incomplete then return pending(reason) end
+        if SC.AddonGroups and SC.AddonGroups.tell then SC.AddonGroups.tell() end
         pulse.phase = "groups"
     end
     while pulse.phase == "groups" and pulse.groupIndex <= #pulse.order do

@@ -97,14 +97,14 @@ do
     storage.LF_AddonsV1 = nil
 end
 
-check(API.version == "1.1" and API.supports("1.0") and API.supports("1.1") and not API.supports("1.2"),
+check(API.version == "1.2" and API.supports("1.0") and API.supports("1.2") and not API.supports("1.3"),
     "only supported versions are published")
 check(not host.preview(API.version), "the preview hook refuses the published version")
-local refused, refusal = API.addon({ id = "early.one", name = "Early", version = "1", api = "1.2" })
+local refused, refusal = API.addon({ id = "early.one", name = "Early", version = "1", api = "1.3" })
 check(refused == nil and refusal == "api_version_unsupported", "the next version is closed")
 
 local one = assert(API.addon({ id = "data.one", name = "Data one", version = "1", api = "1.0" }))
-check(not host.preview("1.2"), "the hook closes once an add-on registered")
+check(not host.preview("1.3"), "the hook closes once an add-on registered")
 local two = assert(API.addon({ id = "data.two", name = "Data two", version = "1", api = "1.0" }))
 local old = assert(API.addon({ id = "old.three", name = "Old three", version = "1", api = "1.0" }))
 local mixed = assert(API.addon({ id = "data.mixed", name = "Mixed", version = "1", api = "1.0" }))

@@ -776,6 +776,16 @@ do
     house = nil
     check(F.quietHome({ x = 1, y = 1, z = 0 }) == false, "no building there is no error")
     getWorld = worldWas
+    -- Empty hands, no invitation, and staying after the last warning.
+    aiming = false
+    F.forceStanding(group.id, "Wary")
+    group.trespassStartedAt, group.trespassRecorded = nil, nil
+    everyoneLooks(0)
+    everyoneLooks(5100)
+    check(group.standing == "Wary" and group.trespassRecorded == true, "the last warning comes first")
+    everyoneLooks(7100)
+    check(group.standing == "Hostile" and G.status(P1).hostileCause == "trespass",
+        "staying turns them, and the cause is trespass: " .. tostring(G.status(P1).hostileCause))
     player.isAiming = nil
     F.forceStanding(group.id, "Wary")
     SC.Config._setForTests("factionGuestAccessHours", originalLimit)
@@ -929,7 +939,10 @@ for _, definition in ipairs(SC.SaveSections.definitions()) do
     if definition.ownerKey == "AddonGroups" then section = definition end
 end
 local full = { version = 1, created = {} }
-for index = 1, 256 do full.created["kin.f:g" .. index] = { group = "faction-household-" .. index, day = index } end
+for index = 1, 256 do
+    full.created["kin.f:g" .. index] = { group = "faction-household-" .. index, day = index, cause = "trespass",
+        told = "hostile", met = true, gone = true }
+end
 check(G.restore(full) == true, "a ledger of 256 loads")
 local fullCopy = SC.StableValue.copyStrict(G.export(), { maxDepth = section.depth, maxEntries = section.entries })
 check(section.field == "addonGroups" and fullCopy ~= nil and fullCopy.created["kin.f:g256"].day == 256,
@@ -961,6 +974,118 @@ for _, entry in ipairs(F.list(false)) do
     if type(entry.addon) == "table" and entry.addon.id == P1 then copies = copies + 1 end
 end
 check(copies == 1, "a loaded household is never made again")
+
+-- What the add-on hears (API 1.2) ------------------------------------------------
+
+local heard = {}
+for _, event in ipairs({ "group.appeared", "group.met", "group.changed", "group.gone" }) do
+    SC.Lifecycle.on(event, "household-test", function(facts, route)
+        if facts.name == "kirbys" then
+            heard[#heard + 1] = table.concat({ event, route.owner, facts.kind, tostring(facts.standing),
+                tostring(facts.previous), tostring(facts.cause), tostring(facts.outcome) }, " ")
+        end
+    end)
+end
+local function hears(expected, message)
+    heard = {}
+    G.tell()
+    G.tell()
+    check(table.concat(heard, "|") == expected, message .. ": " .. table.concat(heard, "|"))
+end
+local function ledger() return G.export().created[P1] end
+-- A save from before these events has no record of what was told.
+local older = G.export()
+older.created[P1].told = nil
+check(G.restore(older) == true, "a ledger from before the events loads")
+hears("", "a household from before the events starts in silence")
+check(ledger().told == "wary" and ledger().met == true and ledger().gone == nil,
+    "and is remembered as it stands")
+-- As newly made, and then met.
+local fresh = G.export()
+fresh.created[P1].told, fresh.created[P1].met = "new", nil
+check(G.restore(fresh) == true, "a new record loads")
+reloaded.discovered = false
+hears("group.appeared kin.a household wary nil nil nil", "it appears once")
+F.markDiscovered(reloaded.id)
+hears("group.met kin.a household wary nil nil nil", "the player meets them once")
+-- Every way to turn them hostile, with its word.
+local function calm()
+    reloaded.permanentHostility = false
+    F.forceStanding(reloaded.id, "Wary")
+    hears("group.changed kin.a household wary hostile nil nil", "calm again, without a cause")
+    check(G.status(P1).hostileCause == nil, "a calm household has no cause")
+end
+for kind, word in pairs({ aim = "weapon", theft = "theft", damage = "violence", barricade = "violence", trespass = "trespass",
+    murder = "murder" }) do
+    for _ = 1, 4 do F.noteOffense(reloaded.id, kind, 1) end
+    check(G.status(P1).hostileCause == word, kind .. " reads " .. tostring(G.status(P1).hostileCause))
+    hears("group.changed kin.a household hostile wary " .. word .. " nil", kind .. " turns them")
+    calm()
+end
+F.forceStanding(reloaded.id, "Hostile", "trespass")
+hears("group.changed kin.a household hostile wary trespass nil", "staying after the last warning")
+F.noteOffense(reloaded.id, "theft", 1)
+check(G.status(P1).hostileCause == "trespass", "a later theft is not what turned them")
+F.noteOffense(reloaded.id, "murder", 1)
+check(G.status(P1).hostileCause == "murder", "a murder is what counts")
+hears("", "no second event while they stay hostile")
+-- The cause and what was told survive a load.
+local between = SC.StableValue.copyStrict(G.export(), { maxDepth = 4, maxEntries = 64 })
+check(between ~= nil and G.restore(between) == true and G.status(P1).hostileCause == "murder", "the cause is saved")
+hears("", "a load repeats nothing")
+calm()
+F.forceStanding(reloaded.id, "Hostile")
+check(G.status(P1).hostileCause == "other", "without a known reason it reads other")
+-- Away: nothing is told until the add-on is back.
+G.bindOwnerCheck(function() return false end)
+hears("", "an absent add-on hears nothing")
+G.bindOwnerCheck(nil)
+hears("group.changed kin.a household hostile wary other nil", "and hears the result when it is back")
+calm()
+for _, bad in ipairs({ { told = "yes" }, { told = {} }, { met = 1 }, { gone = false },
+    { cause = "weather" } }) do
+    local copy = G.export()
+    for field, value in pairs(bad) do copy.created[P1][field] = value end
+    check(G.restore(copy) == false, "a malformed told or cause is refused")
+end
+
+-- A story decides how they feel -----------------------------------------------------
+
+local function setting(name, standing, options, expected, label)
+    local accepted, why = lf.groups.setStanding(name, standing, options)
+    check(accepted == (expected == nil) and why == expected, label .. " returned " .. tostring(accepted) .. " " .. tostring(why))
+end
+setting("nobody", "wary", nil, "group_not_found", "an unknown household")
+check(select(2, other.groups.setStanding("kirbys", "wary")) == "group_not_found", "another add-on's household is out of reach")
+setting("raiders", "trusted", nil, "household_standing_unavailable", "a bandit camp")
+for _, bad in ipairs({ { "Wary" }, { 3 }, { "wary", "yes" }, { "wary", { forgiveMurder = 1 } }, { "wary", { forgive = true } } }) do
+    setting("kirbys", bad[1], bad[2], "standing_invalid", "a malformed standing or option")
+end
+setting("kirbys", "trusted", nil, nil, "trust")
+hears("group.changed kin.a household trusted wary nil nil", "trust is heard")
+setting("kirbys", "hostile", nil, nil, "turning on the player")
+check(G.status(P1).hostileCause == "story", "the story is the cause")
+hears("group.changed kin.a household hostile trusted story nil", "and is heard")
+-- To forgive leaves nothing behind that turns them again.
+for _ = 1, 3 do F.noteOffense(reloaded.id, "theft", 1) end
+reloaded.warningLevel, reloaded.trespassRecorded, reloaded.trespassStartedAt = 2, true, 1
+setting("kirbys", "wary", nil, nil, "forgiving")
+check(reloaded.standing == "Wary" and reloaded.lifecycle == "settled" and reloaded.warningLevel == nil
+    and reloaded.trespassRecorded == nil and reloaded.trespassStartedAt == nil
+    and F.summary(reloaded.id).unresolvedOffenses == 0, "the fight is over and nothing is owed")
+hears("group.changed kin.a household wary hostile nil nil", "forgiveness is heard")
+F.noteOffense(reloaded.id, "aim", 1)
+check(reloaded.standing == "Wary" and F.summary(reloaded.id).unresolvedOffenses == 1, "a new offense counts from a clean slate")
+F.noteOffense(reloaded.id, "murder", 1)
+setting("kirbys", "trusted", nil, "murder_not_forgiven", "a murder")
+setting("kirbys", "trusted", {}, "murder_not_forgiven", "a murder with empty options")
+check(reloaded.standing == "Hostile" and reloaded.permanentHostility == true, "a refusal changes nothing")
+setting("kirbys", "wary", { forgiveMurder = true }, nil, "a murder forgiven by name")
+check(reloaded.standing == "Wary" and reloaded.permanentHostility == false, "and they really are calm")
+local afterMurder = SC.StableValue.copyStrict(F.export(), { maxDepth = 16, maxEntries = 131072 })
+check(F.restore(afterMurder) == true and F.group(group.id).standing == "Wary", "a forgiven murder loads")
+reloaded = F.group(group.id)
+G.tell()
 
 local randomIds = {}
 for index, entry in ipairs(F.group(randomGroup.id).members) do randomIds[index] = entry.actorId end
@@ -1015,9 +1140,12 @@ G.pulseGroup(reloaded, player, clock)
 check(reloaded.name == "Renamed", "once a session")
 
 -- Holding ends when nobody unrecruited is home.
+G.tell()
 F.memberDied(records[ids[1]])
 check(G.holding(P1) == false, "with Roy dead and Beverly recruited the home is no longer held")
 check(G.status(P1).state == "dispersed", "a household whose people died or joined reads dispersed")
+hears("group.gone kin.a household nil nil nil dispersed", "the add-on hears once that nobody is left")
+check(ledger().gone == true, "and that is saved")
 refused(lf, "kirbys", 1, unavailable, "a dispersed household")
 F.memberDied(records[ids[2]])
 check(G.status(P1).members[2].state == "dead" and G.status(P1).state == "destroyed",

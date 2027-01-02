@@ -141,6 +141,7 @@ CALLS = {
     "groups.get": ("SCApiGroups", "Api.get"),
     "groups.checkSite": ("SCAddonGroups", "Groups.checkSite"),
     "groups.invite": ("SCAddonGroups", "Groups.invite"),
+    "groups.setStanding": ("SCAddonGroups", "Groups.setStanding"),
     "groups.place": ("SCAddonGroups", "Groups.place"),
     "folk.get": ("SCApiFolk", "Api.get resolve"),
     "folk.setStage": ("SCAddonFolk", "AddonFolk.setStage subject"),
@@ -341,6 +342,8 @@ def check_api_source(project: Path, declarations):
         if call == "groups.invite":
             found.update(codes("SCApiGroups", "Api.invite"))
             found.update(codes("SCFactionContracts", "Contracts.inviteGuest"))
+        if call == "groups.setStanding":
+            found.update(codes("SCApiGroups", "Api.setStanding"))
         if call == "groups.place":
             found.update(codes("SCApiGroups", "Api.place"))
         if call == "scenarios.define":

@@ -18,6 +18,10 @@ Give an unrecruited member of your own household `dialogue = "supplies"` and [de
 
 Once your family has formed, you can [invite a visitor](../api/groups.md#invite-a-visitor) from an event, a letter or a conversation. For example, `lf.groups.invite("price_house", 2)` asks for two game hours. Tell the player they can enter only if it succeeds. The normal rules for theft and threats still apply.
 
+## Let the story follow the family
+
+With `api = "1.2"` your add-on hears what happens to its own group: `group.appeared`, `group.met`, `group.changed` and `group.gone`. When a family turns hostile, the event says why, such as `theft` or `trespass`. Use that to write two different scenes for a thief and for someone who only stayed too long. See [what each event and cause means](../api/groups.md#follow-what-happens-to-them).
+
 ## Put a household at a fixed home
 
 Follow the [writing rules](../api/style.md) for the group's label, names and lines.

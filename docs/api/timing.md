@@ -150,6 +150,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `place.found` | `places.prepareStatus(name)`, whose saved state is `found` |
 | `folk.met`, `folk.recruited` | `folk.get(name)` |
 | `scenario.started` | `scenarios.current()`, then `people.find(key)` for each person |
+| `group.appeared`, `group.met`, `group.changed`, `group.gone` | `groups.get(name)`: `state`, `discovered`, `standing` and `hostileCause` |
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |
 | `relationship.changed`, `order.changed` | `companions.get(id)` |
 | `rescue.changed` | `people.rescueStatus(id)` for current assistance. There is no saved result. Check the person's position if a destination matters. |

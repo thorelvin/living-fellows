@@ -7,7 +7,7 @@ if not SC.StableValue and type(require) == "function" then require "SCStableValu
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
 if not SC.GroupDefinition and type(require) == "function" then require "SCGroupDefinition" end
-local version = "1.1"
+local version = "1.2"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host
@@ -411,6 +411,10 @@ local publicCatalog = {
         ["folk.met"] = true,
         ["folk.recruited"] = true,
         ["game.ready"] = true,
+        ["group.appeared"] = true,
+        ["group.changed"] = true,
+        ["group.gone"] = true,
+        ["group.met"] = true,
         ["inventory.transferred"] = true,
         ["job.finished"] = true,
         ["job.started"] = true,
@@ -1415,6 +1419,10 @@ function API.addon(definition)
         end,
         place = function(name, id)
             if SC.ApiGroups then return SC.ApiGroups.place(record, name, id) end
+            return false, "api_unavailable"
+        end,
+        setStanding = function(name, standing, options)
+            if SC.ApiGroups then return SC.ApiGroups.setStanding(record, name, standing, options) end
             return false, "api_unavailable"
         end,
     }

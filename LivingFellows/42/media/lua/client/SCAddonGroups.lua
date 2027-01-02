@@ -17,8 +17,10 @@
 -- with no gear anywhere LF's day rule decides, as for its own camps.
 --
 -- The once-per-world ledger is this module's save section (addonGroups):
--- created[id] = { group = LF's group ID, day = world day }. Everything else
--- is read from LF's group record.
+-- created[id] = { group = LF's group ID, day = world day, cause = why it
+-- turned hostile, told = the standing its add-on last heard ("new" before the
+-- first event), met and gone = those events were told }. Everything else is
+-- read from LF's group record. Rows stay flat: an older LF can load them.
 local SC = LivingFellows
 local Groups = {}
 SC.AddonGroups = Groups
@@ -329,7 +331,7 @@ end
 -- SCFactions createGroup, once the group is in LF's records.
 function Groups.noteCreated(template, group)
     if not Groups.canRecord(template.id) then return false end
-    state.created[template.id] = { group = group.id, day = worldDay() }
+    state.created[template.id] = { group = group.id, day = worldDay(), told = "new" }
     return true
 end
 
@@ -420,6 +422,11 @@ local STANDINGS = { Wary = "wary", Tolerated = "tolerated", Trusted = "trusted",
 -- Counted as present: still with the group.
 local PRESENT = { active = true, waiting = true }
 local ENDED = { destroyed = true, dispersed = true, departed = true }
+-- What an offense is called for an author. Anything else reads "other".
+local CAUSES = { aim = "weapon", trespass = "trespass", theft = "theft", damage = "violence",
+    barricade = "violence", murder = "murder", story = "story" }
+local CAUSE_WORDS = { other = true }
+for _, word in pairs(CAUSES) do CAUSE_WORDS[word] = true end
 
 -- A letter or event can invite a visitor even when nobody is loaded.
 -- Resolve the local name against the creation ledger, never a nearby actor.
@@ -440,6 +447,34 @@ function Groups.invite(owner, name, hours)
     end
     if not SC.FactionContracts then return false, "api_unavailable" end
     return SC.FactionContracts.inviteGuest(group, hours)
+end
+
+-- A story changes how its own household feels about the player. The residents
+-- can be off screen. A murder is forgiven only when the add-on says so.
+local WORD_STANDINGS = {}
+for standing, word in pairs(STANDINGS) do WORD_STANDINGS[word] = standing end
+
+function Groups.setStanding(owner, name, standing, options)
+    local template = SC.StableValue.isAddonName(name) and byId[owner .. ":" .. name]
+    if not template or template.owner ~= owner then return false, "group_not_found" end
+    if ownerPresent and not ownerPresent(owner) then return false, "api_unavailable" end
+    local wanted = type(standing) == "string" and WORD_STANDINGS[standing]
+    local forgive = options ~= nil and type(options) == "table" and options.forgiveMurder
+    if not wanted or options ~= nil and (type(options) ~= "table" or getmetatable(options) ~= nil)
+        or forgive and forgive ~= true then return false, "standing_invalid" end
+    for key in pairs(options or {}) do
+        if key ~= "forgiveMurder" then return false, "standing_invalid" end
+    end
+    local _, group = savedGroup(template.id)
+    if template.kind ~= "household" or not group or group.archetype ~= KINDS.household.archetype
+        or Groups.status(template.id).state ~= "active" then
+        return false, "household_standing_unavailable"
+    end
+    if wanted == "Hostile" and group.standing == "Hostile" then return true end
+    if wanted ~= "Hostile" and group.permanentHostility and forgive ~= true then
+        return false, "murder_not_forgiven"
+    end
+    return (SC.Factions.settleStanding(group, wanted))
 end
 
 -- Only a scheduler decision for this exact template can supply site facts.
@@ -493,6 +528,7 @@ function Groups.status(id)
     end
     status.discovered = group.discovered == true
     status.standing = STANDINGS[group.standing] or status.standing
+    if status.standing == "hostile" then status.hostileCause = entry.cause end
     local present, dead = 0, 0
     for index = 1, #template.setups do
         local member = memberStatus(group, group.members and group.members[index])
@@ -510,6 +546,56 @@ function Groups.status(id)
     local anchor = type(group.house) == "table" and group.house.anchor
     if type(anchor) == "table" then status.home = { x = anchor.x, y = anchor.y, z = anchor.z } end
     return status
+end
+
+-- SCFactions, after each change of a group's standing. The cause is kept even
+-- while the add-on is away. A murder outweighs what made them hostile before.
+function Groups.noteStanding(group, before, reason)
+    local entry = type(group.addon) == "table" and state.created[group.addon.id]
+    if not entry or entry.group ~= group.id then return end
+    if group.standing ~= "Hostile" then
+        entry.cause = nil
+    elseif before ~= "Hostile" or reason == "murder" then
+        entry.cause = CAUSES[reason] or "other"
+    end
+end
+
+-- Tell each add-on what has happened to its own groups since it last heard:
+-- group.appeared, group.met, group.changed and group.gone. What was told is
+-- saved, so a load repeats nothing, and an add-on that was away hears the
+-- result when it is back. A group from before these events starts from how it
+-- is now, in silence.
+function Groups.tell()
+    for _, template in ipairs(templates) do
+        local entry = state.created[template.id]
+        if entry and (not ownerPresent or ownerPresent(template.owner)) then
+            local status = Groups.status(template.id)
+            local standing, ended = status.standing, status.state ~= "active"
+            if not entry.told then
+                entry.told, entry.met, entry.gone = standing, status.discovered or nil, ended or nil
+            elseif not entry.gone then
+                local owner, name, kind = template.owner, template.id:sub(#template.owner + 2), template.kind
+                if entry.told == "new" then
+                    entry.told = standing
+                    SC.Lifecycle.publishGroupAppeared(owner, name, kind, standing)
+                end
+                if status.discovered and not entry.met then
+                    entry.met = true
+                    SC.Lifecycle.publishGroupMet(owner, name, kind, standing)
+                end
+                -- A record LF has already cleared away no longer knows how they felt.
+                if standing ~= entry.told and SC.Factions.group(entry.group) then
+                    local previous = entry.told
+                    entry.told = standing
+                    SC.Lifecycle.publishGroupChanged(owner, name, kind, standing, previous, status.hostileCause)
+                end
+                if ended then
+                    entry.gone = true
+                    SC.Lifecycle.publishGroupGone(owner, name, kind, status.state)
+                end
+            end
+        end
+    end
 end
 
 -- The add-on debug menu's Remove and start over. Someone who joined the
@@ -624,10 +710,18 @@ end
 
 -- Save ---------------------------------------------------------------------
 
+local TOLD = { new = true }
+for _, word in pairs(STANDINGS) do TOLD[word] = true end
+
+local function copyEntry(entry)
+    return { group = entry.group, day = entry.day, cause = entry.cause, told = entry.told,
+        met = entry.met, gone = entry.gone }
+end
+
 function Groups.export()
     local created, count = {}, 0
     for id, entry in pairs(state.created) do
-        created[id] = { group = entry.group, day = entry.day }
+        created[id] = copyEntry(entry)
         count = count + 1
     end
     if count == 0 then return nil end
@@ -638,6 +732,9 @@ local function validEntry(id, entry)
     return SC.StableValue.isAddonKind(id) and type(entry) == "table" and getmetatable(entry) == nil
         and type(entry.group) == "string" and #entry.group <= 128
         and SC.StableValue.isFinite(entry.day) and entry.day >= 0 and entry.day == math.floor(entry.day)
+        and (entry.cause == nil or CAUSE_WORDS[entry.cause] == true)
+        and (entry.told == nil or TOLD[entry.told] == true)
+        and (entry.met == nil or entry.met == true) and (entry.gone == nil or entry.gone == true)
 end
 
 function Groups.restore(document)
@@ -655,7 +752,7 @@ function Groups.restore(document)
         if count > LEDGER_LIMIT or not validEntry(id, entry) then
             return false, "invalid_addon_group_record"
         end
-        created[id] = { group = entry.group, day = entry.day }
+        created[id] = copyEntry(entry)
     end
     if SC.PlacedSites and SC.PlacedSites.resetGroups then SC.PlacedSites.resetGroups() end
     state = { version = VERSION, created = created }

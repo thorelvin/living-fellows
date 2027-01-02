@@ -67,6 +67,73 @@ The duration is in game hours. Use at least `1 / 60` for one game minute and at 
 
 Leave the call out for ordinary household rules. Trading gives no automatic invitation. An uninvited visitor can still be warned, and the household can turn hostile. Loading a save resumes the trespass countdown with its previous warnings. Theft and threats can end an invitation.
 
+## Follow what happens to them
+
+API 1.2 tells your add-on about its own households and camps. Register with `api = "1.2"` to use it.
+
+```lua
+lf.events.on("group.changed", function(event)
+    if event.name ~= "roadside_household" then return end
+    if event.standing == "hostile" and event.cause == "theft" then
+        -- They caught the player stealing. Move your story on from here.
+    end
+end)
+```
+
+| Event | When it comes |
+| --- | --- |
+| `group.appeared` | The people are in the world. The player may not have seen them yet. |
+| `group.met` | The player has come close enough for the household to notice, or the camp has seen the player. |
+| `group.changed` | Their standing is different. `previous` holds the old one. |
+| `group.gone` | Nobody is left. `outcome` is `destroyed` when everyone died, otherwise `dispersed`. |
+
+Each comes once for each change, a moment after it happens, and a load repeats nothing. Several quick changes can arrive as one. If the player removes your add-on and brings it back, it hears how things stand then. A group from an older save starts in silence: read it with `lf.groups.get`.
+
+When something turned them hostile, the event has a `cause`. `lf.groups.get(name).hostileCause` has the same word for as long as they stay hostile.
+
+| Cause | What the player did |
+| --- | --- |
+| `weapon` | Aimed at them. |
+| `trespass` | Stayed in the house after the last warning. |
+| `theft` | Took their things. |
+| `violence` | Hurt someone, or broke their barricades. |
+| `murder` | Killed one of them. This word replaces any earlier cause. |
+| `story` | Nothing. Your add-on turned them with `setStanding`. |
+| `other` | Something else. Later versions can add words, so treat one you don't know as `other`. |
+
+Bandits, and a household with `visitors = "attack"`, are hostile from the start and have no cause until the player gives them one.
+
+## Let them forgive, trust or turn on the player
+
+`lf.groups.setStanding(name, standing)` changes how your own household feels. The residents can be off screen. It needs API 1.2.
+
+```lua
+-- The player brought the stolen medicine back.
+local ok, why = lf.groups.setStanding("roadside_household", "wary")
+```
+
+| `standing` | What the player meets |
+| --- | --- |
+| `"trusted"` | They talk and trade on their best terms. |
+| `"tolerated"` | The player has done them some good. |
+| `"wary"` | Where an ordinary household starts. They warn strangers who come inside. |
+| `"hostile"` | They fight. `cause` reads `story`. |
+
+Any standing but `"hostile"` also forgives everything the player has done and ends a fight that is going on. Nothing they do is locked: a new theft or shot counts again. Trust is no invitation to come in and rest. For that, call [`lf.groups.invite`](#invite-a-visitor) as well.
+
+Ordinary households never forgive a murder, and yours won't by accident. If that is the story you want to tell, say so:
+
+```lua
+lf.groups.setStanding("roadside_household", "wary", { forgiveMurder = true })
+```
+
+| Refusal | What the author can do |
+| --- | --- |
+| `murder_not_forgiven` | The player has killed one of them. Write the story around it, or add `forgiveMurder = true`. |
+| `household_standing_unavailable` | Check `lf.groups.get(name)`. The household must be `active`. Bandit camps are refused. |
+| `standing_invalid` | Use one of the four words above, and only `forgiveMurder = true` in the options. |
+| `group_not_found` | Use your own registered local name. |
+
 ## Why is the group still waiting?
 
 Read `lf.groups.get(name)` on the handle that registered the group. A waiting group may have no current explanation. Show the author a next step when `waitingReason` is known. Omit missing numbers, even when an earlier check returned them. Zero is a real count.

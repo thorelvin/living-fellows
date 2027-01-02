@@ -194,13 +194,13 @@ def fields(text):
     for line in bullets(text):
         name, _, meaning = line.partition(" — ")
         mark = "?" if re.search(r"(^|, )optional ", meaning) else ""
-        meaning = one_line(meaning.removeprefix("optional "), 60)
+        meaning = one_line(re.sub(r"(^|, )optional ", r"\1", meaning), 60)
         # Only the last parts of a long meaning go, never a part inside brackets.
         while len(meaning) > 75 and ", " in meaning and ")" not in meaning.rpartition(", ")[2]:
             meaning = meaning.rpartition(", ")[0]
         meaning = re.sub(r"\bUTF-(?:8 bytes|16 code units)", "bytes", meaning).replace("whole number", "number")
         # A field named after what it holds needs no more.
-        if re.fullmatch(r"(string, )?(owner-scoped handle|(stable |exact )?(person|companion) ID)|(whole|finite) map (x|y) coordinate|(finite )?whole map level", meaning):
+        if re.fullmatch(r"(string, )?(owner-scoped handle|(stable |exact )?(person|companion) ID)|(whole|finite) map ((x|y) )?coordinate( from -1000000 to 1000000)?|(finite )?whole map level( from -32 to 31)?", meaning):
             meaning = ""
         output.append(f" {name}{mark}: {meaning}" if meaning else f" {name}{mark}")
     return output
@@ -244,7 +244,7 @@ def ai_guide():
         output.append(f"{name}: {note if len(note) <= 95 or not rows else ''}")
         output.extend(rows)
 
-    output.append("\n## Events, for lf.events.on(name, function(event) ... end)\n")
+    output.append("\n## Events, for lf.events.on(name, function(event) ... end)\n\nThe group.* events are since API 1.2.\n")
     for name, parts in entries(reference, "Events"):
         output.append(f"{name}: " + ", ".join(
             field.strip().replace(": ", ":", 1).replace("string, ", "")

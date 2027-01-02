@@ -6,7 +6,7 @@ See [saved action records](timing.md#actions-that-take-time) and [other state af
 
 ## API versions
 
-The newest version is `api = "1.1"`. Declare the lowest version that has what you use: an add-on for 1.0 also runs on older copies of Living Fellows, and one for 1.1 is refused there with `api_version_unsupported`. Future minor releases will remain backward-compatible.
+The newest version is `api = "1.2"`. Declare the lowest version that has what you use: an add-on for 1.0 also runs on older copies of Living Fellows, and one for 1.2 is refused there with `api_version_unsupported`. Future minor releases will remain backward-compatible.
 
 Keep the `api` field in `API.addon`. A missing or malformed value gives `addon_api_invalid`. For an unsupported version, `API.addon` returns `nil, "api_version_unsupported", "api"`. The console records the requested and available versions.
 

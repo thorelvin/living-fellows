@@ -28,7 +28,7 @@ See [Timing and recovery](timing.md) for call order and saved state.
 
 **Value**
 
-`1.1`
+`1.2`
 
 ### `lf.behaviors`
 
@@ -1286,6 +1286,39 @@ Starts now. Reports on a later update. Read groups.get for the group's status an
 **How long it lasts**
 
 Saved with the world. The assigned home and the group's once-per-world history persist.
+
+### `lf.groups.setStanding`
+
+**Arguments**
+
+- `name:Name`
+- `standing:FolkStanding`
+- `options?:StandingOptions`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `group_not_found`
+- `standing_invalid`
+- `household_standing_unavailable`
+- `murder_not_forgiven`
+
+**Detail**
+
+Since API 1.2. Changes how your own household feels about the player, even from a distance. Any standing but hostile also forgives old offenses and ends a fight. Bandit camps are refused.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. What the player does next can change it again.
 
 ### `lf.interactions.define`
 
@@ -4406,6 +4439,23 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 - `get` — function
 - `invite` — function
 - `place` — function
+- `setStanding` — function
+
+### `GroupHostileCause`
+
+**Detail**
+
+Later versions can add words. Treat one you don't know as other.
+
+**Values**
+
+- `weapon`
+- `trespass`
+- `theft`
+- `violence`
+- `murder`
+- `story`
+- `other`
 
 ### `GroupIdentity`
 
@@ -4530,6 +4580,7 @@ Valid means enough positions are usable now. Invalid means a rule fails. Unknown
 - `firstDay` — optional first eligible world day while waiting for that day
 - `group` — string, qualified group ID
 - `home` — optional ExactMapPoint
+- `hostileCause` — since API 1.2, optional GroupHostileCause, only while hostile and once something turned them
 - `kind` — GroupKind
 - `members` — GroupMemberStatus[] in definition order
 - `requiredSquares` — optional count of positions needed while waiting at a site
@@ -5437,6 +5488,12 @@ An interruption reports danger_nearby, person_unavailable, person_busy, order_ch
 - `pending`
 - `spawned`
 - `failed`
+
+### `StandingOptions`
+
+**Fields**
+
+- `forgiveMurder` — optional true, needed once the player has killed one of them
 
 ### `StandoffDemand`
 
@@ -6667,6 +6724,102 @@ Queued after companion.recruited when a Strange Folk companion joins permanently
 **Detail**
 
 World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.
+
+### `group.appeared`
+
+**Payload**
+
+- `name`
+- `kind`
+- `standing`
+
+**Fields**
+
+- `kind` — GroupKind
+- `name` — Name
+- `standing` — FolkStanding
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Reports once when your group comes into the world. The player may not have seen anybody yet.
+
+### `group.changed`
+
+**Payload**
+
+- `name`
+- `kind`
+- `standing`
+- `previous`
+- `cause`
+
+**Optional**
+
+- `cause`
+
+**Fields**
+
+- `cause` — optional GroupHostileCause, when they turned hostile
+- `kind` — GroupKind
+- `name` — Name
+- `previous` — FolkStanding before the change
+- `standing` — FolkStanding
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Reports a new standing. Several quick changes can arrive as one. If the add-on was away it is told the result when it returns.
+
+### `group.gone`
+
+**Payload**
+
+- `name`
+- `kind`
+- `outcome`
+
+**Fields**
+
+- `kind` — GroupKind
+- `name` — Name
+- `outcome` — destroyed when everyone died, otherwise dispersed
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Reports once when nobody is left in the group. Read groups.get for what became of each member.
+
+### `group.met`
+
+**Payload**
+
+- `name`
+- `kind`
+- `standing`
+
+**Fields**
+
+- `kind` — GroupKind
+- `name` — Name
+- `standing` — FolkStanding
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Reports once when the player has come close enough for the household to notice, or a bandit camp has seen the player.
 
 ### `inventory.transferred`
 

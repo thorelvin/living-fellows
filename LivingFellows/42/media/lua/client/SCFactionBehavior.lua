@@ -277,7 +277,7 @@ local function updateTerritory(group, player)
             bark(group, "faction.warn.leave", "Leave our house. Last warning.")
         elseif not hasAccess and group.trespassRecorded and group.standing == "Wary"
             and group.trespassStartedAt and played - group.trespassStartedAt >= 12000 then
-            SC.Factions.forceStanding(group.id, "Hostile")
+            SC.Factions.forceStanding(group.id, "Hostile", "trespass")
             group.nextBarkAt = 0
             bark(group, "faction.hostile", "You were warned!")
         end

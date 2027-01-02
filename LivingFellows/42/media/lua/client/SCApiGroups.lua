@@ -39,6 +39,12 @@ function Api.invite(record, name, hours)
     return groups.invite(record.id, name, hours)
 end
 
+function Api.setStanding(record, name, standing, options)
+    local groups = SC.AddonGroups
+    if not active(record) or not groups then return false, "api_unavailable" end
+    return groups.setStanding(record.id, name, standing, options)
+end
+
 function Api.place(record, name, id)
     local groups = SC.AddonGroups
     if not active(record) or not groups then return false, "api_unavailable" end

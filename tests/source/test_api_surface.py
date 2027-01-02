@@ -26,9 +26,9 @@ SHARED = PROJECT / "LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua"
 CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
-PUBLIC_API = "1.1"
+PUBLIC_API = "1.2"
 # Everything public so far, oldest first. An entry keeps the version that added it.
-PUBLISHED_API = ("1.0", "1.1")
+PUBLISHED_API = ("1.0", "1.1", "1.2")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
 REGISTRATION_EXCEPTIONS = {"API.addon", "lf.save.section", "lf.tasks.every", "lf.voice.extend"}
 REFUSAL = re.compile(
@@ -44,7 +44,7 @@ items_missing move_refused not_in_building note_not_ready nothing_to_protect ord
 pending person_busy person_too_far place_claimed place_in_camp place_protected place_safehouse
 place_unloaded player_nearby player_too_far player_too_hurt quest_finished receipt_conflict
 rescue_busy rescue_hands_full rescue_landing_required rescue_overloaded rescue_tired rescue_too_far
-room_has_no_door standoff_busy addon_callback_failed dialogue_value_missing timer_limit scenario_not_chosen
+room_has_no_door standoff_busy murder_not_forgiven addon_callback_failed dialogue_value_missing timer_limit scenario_not_chosen
 """.split())
 VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 PERSONALITY_MOOD = "personalityMoods.brave.steady"

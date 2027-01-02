@@ -8,7 +8,7 @@ This one file is the whole API. Living Fellows is a companion mod for Project Zo
 1. **Use only the calls listed under "Every call" below.** If a name isn't there, it doesn't exist. Don't guess a name, an argument or an event from what would be logical.
 2. Check every call you write against its line: the arguments, their order and the record they take. Most calls take one table or one or two plain values.
 3. Say plainly when an idea needs something the API doesn't have, and suggest the nearest thing it can do. Don't fill the gap with an invented call.
-4. Start from the working add-on below and change it. Keep its first lines as they are. Only if you use something marked "since API 1.1", or `lf.people.setLimp`, write `api = "1.1"`.
+4. Start from the working add-on below and change it. Keep its first lines as they are. Only if you use something marked "since API 1.1" or "since API 1.2", write that number as `api`. `lf.people.setLimp` needs 1.1 and `lf.groups.setStanding` needs 1.2.
 5. Write the whole add-on. No placeholder coordinates, no definition left half filled, no "see note".
 6. Before you answer, check your code:
    - every `lf.` call is in this file, and every field is in its record

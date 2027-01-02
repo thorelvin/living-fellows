@@ -511,6 +511,11 @@ check(factionsWith(function(saved) saved.addon.extra = true end) == false
     "a malformed camp mark or a member's wrong entry is refused")
 local factionsLoaded, factionsWhy = F.restore(savedFactions)
 check(G.restore(savedLedger) == true and factionsLoaded == true, "the camps load: " .. tostring(factionsWhy))
+do
+    local accepted, why = G.setStanding("kin.a", R2:sub(7), "trusted")
+    check(accepted == false and why == "household_standing_unavailable" and F.group(brawlers.id).standing == "Hostile",
+        "a story cannot change a bandit camp: " .. tostring(why))
+end
 check(F.group(brawlers.id).addon.id == R2 and G.status(R2).state == "active"
     and G.status(P1).members[2].state == "recruited", "after a load they read as before")
 

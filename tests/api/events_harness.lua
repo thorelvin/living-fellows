@@ -308,4 +308,35 @@ assert(not events.defer(activityOwner, "jobs", "writer.late:patrol", unexpectedF
     { id = "job:15", kind = "writer.late:patrol" }, "failed"))
 assert(late.events.off("game.ready") and installed == nil)
 
+-- What happens to an add-on's own group (API 1.2) goes to that add-on alone.
+local groupFacts, strangerFacts = {}, {}
+for _, name in ipairs({ "group.appeared", "group.met", "group.changed", "group.gone" }) do
+    assert(late.events.on(name, function(data)
+        groupFacts[#groupFacts + 1] = table.concat({ name, data.name, data.kind, tostring(data.standing),
+            tostring(data.previous), tostring(data.cause), tostring(data.outcome), tostring(data.private) }, " ")
+    end) and second.events.on(name, function() strangerFacts[#strangerFacts + 1] = name end))
+end
+bus.notify("group.appeared", { name = "kin", kind = "household", standing = "wary", private = 1 }, { owner = "writer.late" })
+bus.notify("group.met", { name = "kin", kind = "household", standing = "wary" }, { owner = "writer.late" })
+bus.notify("group.changed",
+    { name = "kin", kind = "household", standing = "hostile", previous = "wary", cause = "theft" }, { owner = "writer.late" })
+bus.notify("group.changed", { name = "kin", kind = "household", standing = "wary", previous = "hostile" }, { owner = "writer.late" })
+bus.notify("group.gone", { name = "kin", kind = "bandits", outcome = "destroyed" }, { owner = "writer.late" })
+for _, bad in ipairs({ { name = "KIN!", kind = "household", standing = "wary" }, { name = "kin", kind = "circus", standing = "wary" },
+    { name = "kin", kind = "household", standing = "angry" }, { name = "kin", kind = "household" } }) do
+    bus.notify("group.met", bad, { owner = "writer.late" })
+end
+bus.notify("group.changed",
+    { name = "kin", kind = "household", standing = "hostile", previous = "wary", cause = "weather" }, { owner = "writer.late" })
+bus.notify("group.gone", { name = "kin", kind = "household", outcome = "waiting" }, { owner = "writer.late" })
+installed(0, 3)
+assert(table.concat(groupFacts, "|") == "group.appeared kin household wary nil nil nil nil"
+    .. "|group.met kin household wary nil nil nil nil|group.changed kin household hostile wary theft nil nil"
+    .. "|group.changed kin household wary hostile nil nil nil|group.gone kin bandits nil nil nil destroyed nil",
+    "group events reach their owner: " .. table.concat(groupFacts, "|"))
+assert(#strangerFacts == 0, "another add-on never hears about them")
+for _, name in ipairs({ "group.appeared", "group.met", "group.changed", "group.gone" }) do
+    assert(late.events.off(name) and second.events.off(name) and not bus.has(name))
+end
+
 print("API_EVENTS_PASS events=7 overflow=256 causal=true")

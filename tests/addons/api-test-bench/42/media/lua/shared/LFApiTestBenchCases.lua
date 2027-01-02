@@ -157,12 +157,13 @@ row { id = "lf.definitions.get", plan = "all", loadRow = true, run = function(t)
 end }
 
 row { id = "API.supports", plan = "all", loadRow = true, run = function(t)
-    t.check(API.supports("1.0") == true and API.supports("1.1") == true, "API 1.0 and 1.1 must be supported")
+    t.check(API.supports("1.0") == true and API.supports("1.1") == true and API.supports("1.2") == true,
+        "API 1.0, 1.1 and 1.2 must be supported")
     for _, version in ipairs({ "1.2", "1.3", "1.4", "1.5", "2.0" }) do
         t.check(API.supports(version) == false, "unexpected support for API " .. version)
     end
     t.check(API.supports("one") == false and API.supports(5) == false, "a malformed version must not be supported")
-    t.note("API 1.0 and 1.1 supported, newer versions and bad input refused")
+    t.note("API 1.0, 1.1 and 1.2 supported, newer versions and bad input refused")
 end }
 
 row { id = "API.addon", plan = "all", loadRow = true, run = function(t)
@@ -437,6 +438,13 @@ row { id = "lf.groups.get", plan = "all", loadRow = true, run = function(t)
     C.refused(t, "groups.get(crowd)", "group_not_found", nil, lf.groups.get("crowd"))
     C.refused(t, "groups.get with a full ID", "group_not_found", nil, lf.groups.get(B.id .. ":benchers"))
     t.note("the Bench family is " .. status.state .. " at 8100,11600; the drifters wait; unknown names refused")
+end }
+
+row { id = "lf.groups.setStanding", plan = "all", loadRow = true, run = function(t)
+    C.refused(t, "unknown family", "group_not_found", nil, lf.groups.setStanding("nobody", "wary"))
+    C.refused(t, "unknown word", "standing_invalid", nil, lf.groups.setStanding("benchers", "angry"))
+    C.refused(t, "unknown option", "standing_invalid", nil, lf.groups.setStanding("benchers", "wary", { maybe = true }))
+    C.refused(t, "camp", "household_standing_unavailable", nil, lf.groups.setStanding("bench_gang", "trusted"))
 end }
 
 row { id = "lf.groups.invite", plan = "all", loadRow = true, run = function(t)
@@ -1762,9 +1770,9 @@ row { id = "let go of a notebook entry", plan = "all",
 end }
 
 row { id = "API.supports(\"1.0\") published", plan = "all", loadRow = true, run = function(t)
-    t.check(API.version == "1.1" and API.supports(API.version) == true,
-        "expected API 1.1, got " .. tostring(API.version))
-    t.note("API 1.1 is published")
+    t.check(API.version == "1.2" and API.supports(API.version) == true,
+        "expected API 1.2, got " .. tostring(API.version))
+    t.note("API 1.2 is the newest")
 end }
 
 -- One row per event -----------------------------------------------------------
