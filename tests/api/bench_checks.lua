@@ -42,10 +42,10 @@ local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.apiAsked == "1.0" and SC.API.version == "1.2" and SC.API.supports(B.apiAsked),
     "the bench did not register for API 1.0")
-check(#B.rows == 142 and #B.eventOrder == 31 and B.cases["lf.groups.invite"].loadRow
+check(#B.rows == 148 and #B.eventOrder == 36 and B.cases["lf.groups.invite"].loadRow
     and B.cases["lf.content.get"].loadRow and B.cases["lf.content.set"].loadRow
     and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
-    "expected 142 bench rows including all 31 events, invitations, settings and definition status checks")
+    "rows " .. #B.rows .. " events " .. #B.eventOrder .. ": expected 148 bench rows including all 36 events, invitations, settings and definition status checks")
 for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
     "lf.people.stopScene", "lf.companions.remember", "event scene.finished", "lf.people.moveTo",
     "lf.people.moveStatus", "lf.people.stopMove", "lf.folk.setStage", "lf.folk.leave",
@@ -144,7 +144,7 @@ for _, id in ipairs(B.rows) do
         passed = passed + 1
     end
 end
-check(passed == 51, "expected all 51 load rows, got " .. passed)
+check(passed == 52, "expected all 52 load rows, got " .. passed)
 
 -- A missing patient must never open a card or produce a completion.
 for _, name in ipairs({ "rescueStatus", "carry", "assist", "walkWith", "setDown" }) do

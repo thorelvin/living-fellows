@@ -1,6 +1,6 @@
 # LF API Test Bench
 
-This test add-on runs 142 checks on Living Fellows API 1.0. Each row shows
+This test add-on runs 148 checks on Living Fellows API 1.0. Each row shows
 PASS, FAIL, SKIP or WAIT and a reason. Checks include queued and bound
 definitions, calls refused at file load and event payloads. The bench checks
 that both add-ons have the paper note, building search, placement and manual

@@ -159,7 +159,7 @@ end }
 row { id = "API.supports", plan = "all", loadRow = true, run = function(t)
     t.check(API.supports("1.0") == true and API.supports("1.1") == true and API.supports("1.2") == true,
         "API 1.0, 1.1 and 1.2 must be supported")
-    for _, version in ipairs({ "1.2", "1.3", "1.4", "1.5", "2.0" }) do
+    for _, version in ipairs({ "1.3", "1.4", "1.5", "2.0" }) do
         t.check(API.supports(version) == false, "unexpected support for API " .. version)
     end
     t.check(API.supports("one") == false and API.supports(5) == false, "a malformed version must not be supported")
