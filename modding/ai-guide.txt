@@ -1,4 +1,4 @@
-# Living Fellows add-on API 1.1: everything an AI needs to write an add-on
+# Living Fellows add-on API 1.2: everything an AI needs to write an add-on
 
 This one file is the whole API. Living Fellows is a companion mod for Project Zomboid Build 42 (singleplayer). An add-on is a separate small Lua mod that uses it.
 
@@ -8,7 +8,7 @@ This one file is the whole API. Living Fellows is a companion mod for Project Zo
 1. **Use only the calls listed under "Every call" below.** If a name isn't there, it doesn't exist. Don't guess a name, an argument or an event from what would be logical.
 2. Check every call you write against its line: the arguments, their order and the record they take. Most calls take one table or one or two plain values.
 3. Say plainly when an idea needs something the API doesn't have, and suggest the nearest thing it can do. Don't fill the gap with an invented call.
-4. Start from the working add-on below and change it. Keep its first lines as they are. Only if you use something marked "since API 1.1", or `lf.people.setLimp`, write `api = "1.1"`.
+4. Start from the working add-on below and change it. Keep its first lines as they are. Only if you use something marked "since API 1.1" or "since API 1.2", write that number as `api`. `lf.people.setLimp` needs 1.1 and `lf.groups.setStanding` needs 1.2.
 5. Write the whole add-on. No placeholder coordinates, no definition left half filled, no "see note".
 6. Before you answer, check your code:
    - every `lf.` call is in this file, and every field is in its record
@@ -269,6 +269,8 @@ lf.groups.invite(name:Name, hours:number) -> accepted:boolean, why
   Invites the player into your own formed household, even from a distance.
 lf.groups.place(name:Name, id:string) -> accepted:boolean, why
   Chooses a building for the calling add-on's manual group.
+lf.groups.setStanding(name:Name, standing:FolkStanding, options?:StandingOptions) -> accepted:boolean, why
+  Since API 1.2. Changes how your own household feels about the player, even from a distance.
 lf.interactions.define(definition:InteractionDefinition) -> accepted:boolean, why
   FILE LOAD ONLY. Allows up to four definitions per add-on. Up to 16 bind in add-on ID order.
 lf.inventory.exchange(id:string, request:InventoryExchange) -> receipt:Name|nil, why
@@ -459,9 +461,9 @@ CampResident:
 CampRole: one of generalist, guard, builder, quartermaster, medic, farmer, angler, trapper, forager, chef, woodcutter, corpsekeeper, maintainer
 ClearArea:
  radius: metres from 1 to 30
- x: whole map coordinate from -1000000 to 1000000
- y: whole map coordinate from -1000000 to 1000000
- z: whole map level from -32 to 31
+ x
+ y
+ z
 ClearFinished: Reports a clear's ending and counts.
  handle
  left: number left
@@ -488,9 +490,9 @@ CompanionStop: Set say or dialogue for stop talk. A conversation holds the route
  emote?: EmoteName
  say?: Text, up to 189 bytes
  wait?: real seconds from 0 to 600, default 0
- x: whole map coordinate from -1000000 to 1000000
- y: whole map coordinate from -1000000 to 1000000
- z: whole map level from -32 to 31
+ x
+ y
+ z
 ContentKey: one of strangeFolk, survivors, firstMeeting, households, bandits, emma, lockedComputers, rareComputers, diaries, nicknames, famousNames, intrusiveThoughts
 DefinitionKind: one of behaviors, dialogue, downtime, folk, groups, interactions, jobs, note, npcs, orders, scenarios, supplies, targets, timedActions, voice
 DefinitionState: one of queued, ready, refused, disabled
@@ -501,8 +503,8 @@ DefinitionStatus:
  reason?: string
  state: DefinitionState
 DescribePoint:
- x: whole map coordinate from -1000000 to 1000000
- y: whole map coordinate from -1000000 to 1000000
+ x
+ y
  z?: map level, default 0
 DialogueChoice:
  available?: function(id) returning true to allow the choice
@@ -569,9 +571,9 @@ EscortTarget: Use at most one of say or dialogue. The talk runs on arrival after
  say?: Text, up to 189 bytes
  stayGameHours?: game hours from 1 to 72, default 24
 ExactMapPoint:
- x: whole map coordinate from -1000000 to 1000000
- y: whole map coordinate from -1000000 to 1000000
- z: whole map level from -32 to 31
+ x
+ y
+ z
 FolkChoiceResult: Repeating an item type requires another physical item.
  ask?: list of up to eight exact item types taken from the player
  give?: list of up to eight exact item types handed over by the Folk member
@@ -623,9 +625,9 @@ FolkRoutePoint:
  emote?: EmoteName
  say?: Text, up to 189 bytes
  wait?: real seconds from 0 to 600, default 0
- x: whole map coordinate from -1000000 to 1000000
- y: whole map coordinate from -1000000 to 1000000
- z: whole map level from -32 to 31
+ x
+ y
+ z
 FolkStanding: one of wary, tolerated, trusted, hostile
 FolkState: one of waiting, active, recruited, dead, left, retired
 FolkStatus:
@@ -646,6 +648,7 @@ FoundBuilding:
  y
  z
 GroupDefinition:
+ alarm?: since API 1.2, boolean, true for a live burglar alarm
  clear?: radius in metres from 1 to 30, requires where or manual spawning
  firstDay?: whole day from 0 to 1000000, default 0
  kind: GroupKind
@@ -657,6 +660,7 @@ GroupDefinition:
  spawn?: manual, exclusive with where
  visitors?: HouseholdVisitors, only for a household, default warn
  where?: GroupPlacement
+GroupHostileCause: one of weapon, trespass, theft, violence, murder, story, other
 GroupIdentity:
  background?: Living Fellows background ID
  forename?: Label, supply both names or neither
@@ -695,6 +699,7 @@ GroupStatus:
  firstDay?: first eligible world day while waiting for that day
  group: string, qualified group ID
  home?: ExactMapPoint
+ hostileCause?: since API 1.2, GroupHostileCause
  kind: GroupKind
  members: GroupMemberStatus[] in definition order
  requiredSquares?: count of positions needed while waiting at a site
@@ -769,13 +774,13 @@ OrderIntent:
  behavior: qualified behavior ID owned by this add-on
  data?: bounded plain data
 PersonAppearance: The outfit and clothes field limits above are for Folk.
- beard?: spawn only, optional native beard model name up to 96 bytes
- bodyVisuals?: spawn only
+ beard?: spawn only, native beard model name up to 96 bytes
+ bodyVisuals?: spawn only, dense list of up to eight exact item types with a body visual
  clothes?: dense array of up to eight exact clothing item types or ClothingEntry records
- hair?: spawn only, optional native hair model name up to 96 bytes
- hairColor?: spawn only, optional array of three finite RGB values from 0 to 1
+ hair?: spawn only, native hair model name up to 96 bytes
+ hairColor?: spawn only, array of three finite RGB values from 0 to 1
  outfit: exact native outfit ID, up to 160 bytes
- skin?: spawn only, optional native skin index from 0 to 31
+ skin?: spawn only, native skin index from 0 to 31
 PersonFate: one of left, died
 PersonIdentity: Folk require both names. A spawn can omit either name to use the native name generator.
  background?: Living Fellows background ID for spawn
@@ -796,29 +801,29 @@ PersonSnapshot: The CompanionSnapshot fields with recruited added.
  injury?: table for the add-on that owns this named companion while a lower leg fracture under care can be read.
  recruited: boolean
 PersonSpawnPoint:
- x: finite map coordinate
- y: finite map coordinate
+ x
+ y
  z
 PersonSpawnRequest: Appear uses a loaded safe square within 30 m.
  appearance?: PersonAppearance
  at: PersonSpawnPoint
- canRecruit?: stranger only, optional function(PersonRecruitContext):boolean
+ canRecruit?: stranger only, function(PersonRecruitContext):boolean
  clear?: radius in metres from 1 to 30, best-effort clear before arrival
- greeting?: stranger only, optional own dialogue topic
+ greeting?: stranger only, own dialogue topic
  health?: starting health from 25 to 100
  how: appear or walk_in
  identity: PersonIdentity
  key?: local Name scoped to the calling add-on
  kit?: dense list of up to 20 exact item types or NoteReference entries
- legWound?: since API 1.1, optional PersonLegWound
- limp?: since API 1.1, optional BodySide
- modData?: since API 1.1, optional PersonModData
+ legWound?: since API 1.1, PersonLegWound
+ limp?: since API 1.1, BodySide
+ modData?: since API 1.1, PersonModData, starting values on the person's mod data
  needs?: hunger, thirst, fatigue and stress values from 0 to 1
  recruited: boolean
- refusal?: stranger only, optional own dialogue topic
+ refusal?: stranger only, own dialogue topic
  relationship?: StartingRelationship
  skills?: exact native perk IDs mapped to whole starting levels from 0 to 5, up to 64
- stayGameHours?: stranger only, optional stay from 1 to 72 game hours, defaults to 24
+ stayGameHours?: stranger only, stay from 1 to 72 game hours, defaults to 24
  weapon?: PersonSpawnWeapon
 PersonSpawnWeapon:
  ammo?: whole loose reserve rounds from 0 to 60 for a ranged weapon
@@ -991,6 +996,8 @@ SceneFinished:
  reason?: interruption reason
 SceneOutcome: one of pending, finished, interrupted
 SpawnStatus: one of pending, spawned, failed
+StandingOptions:
+ forgiveMurder?: true, needed once the player has killed one of them
 StandoffDemand:
  after?: leave or stay, default leave
  seconds?: real seconds from 10 to 60, default 20
@@ -1066,8 +1073,8 @@ TileSnapshot:
  outside?: boolean
  room?: game room name
  walkable?: boolean, solid floor and locally free without moving objects.
- x: whole map coordinate
- y: whole map coordinate
+ x
+ y
  z: selected floor
 TimedActionDefinition: The start callback can queue one exact supervised action on that actor.
  name: Name
@@ -1092,8 +1099,8 @@ WatchBox:
 WatchCircle:
  radius: metres from 1 to 100, measured from the square centre
  who?: player (default), companions or people
- x: whole map coordinate from -1000000 to 1000000
- y: whole map coordinate from -1000000 to 1000000
+ x
+ y
  z?: map level, omit for all floors
 WorkOutcome: one of completed, cancelled, failed
 WorkPose: one of work_hands, search, kneel, read, look_around
@@ -1111,6 +1118,8 @@ ZoneSnapshot:
 
 ## Events, for lf.events.on(name, function(event) ... end)
 
+health.changed and the group.* events are since API 1.2.
+
 activity.finished: companion, kind:ActivityId or exact namespaced add-on activity ID, outcome:WorkOutcome
 activity.started: companion, kind:ActivityId or exact namespaced add-on activity ID
 clear.finished: handle, left:number left, outcome:ClearOutcome other than pending, reason?:string, removed:number removed
@@ -1122,6 +1131,11 @@ escort.finished: handle, id, outcome:EscortOutcome other than pending, reason?:s
 folk.met: folk:builtin for stock Strange Folk or the exact namespaced add-on Folk ID, person?:exact add-on Folk member ID
 folk.recruited: companion:committed companion ID, folk:builtin for stock Strange Folk or the exact namespaced add-on Folk ID
 game.ready: firstLoad:boolean, first recorded load of this add-on in the world, worldAgeHours?:number, engine world age in game hours
+group.appeared: kind:GroupKind, name:Name, standing:FolkStanding
+group.changed: cause?:GroupHostileCause, when they turned hostile, kind:GroupKind, name:Name, previous:FolkStanding before the change, standing:FolkStanding
+group.gone: kind:GroupKind, name:Name, outcome:destroyed when everyone died, otherwise dispersed
+group.met: kind:GroupKind, name:Name, standing:FolkStanding
+health.changed: health:HealthBand, id, previous:HealthBand before the change
 inventory.transferred: id, receipt:Name, toPerson:string[] of exact types, toPlayer:list of exact types or NoteReference entries
 job.finished: companion, job:stable camp job ID, kind:JobKind or exact namespaced add-on job ID, outcome:WorkOutcome
 job.started: companion, job:stable camp job ID, kind:JobKind or exact namespaced add-on job ID
