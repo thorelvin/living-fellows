@@ -154,9 +154,9 @@ local function healthBand(health)
 end
 
 -- health.changed: a companion or an add-on's own person moved to another health
--- band and stayed there for two looks, so a value on the edge tells nothing.
+-- band and is clear of the old one, so a value on the edge tells nothing.
 -- The first look at somebody is silent. Somebody away keeps the band last seen.
-local HEALTH_LOOK_MS = 1000
+local HEALTH_LOOK_MS, HEALTH_MARGIN = 1000, 3
 local healthSeen, healthLookedAt
 
 function View.pulseHealth(current)
@@ -170,22 +170,17 @@ function View.pulseHealth(current)
     local before, now = healthSeen or {}, {}
     healthSeen = now
     for _, record in ipairs(registry.snapshot()) do
-        local row = before[record.id]
         if record.recruited == true or strangers and strangers.source(record) then
             local actor = record.actor
             local damage = actor and not SC.GameplayUtil.isDead(actor) and SC.Call.value(actor, "getBodyDamage")
-            local band = damage and healthBand(SC.Call.value(damage, "getHealth"))
-            if band and not row then
-                row = { told = band }
-            elseif band and band == row.told then
-                row.next = nil
-            elseif band and band ~= row.next then
-                row.next = band
-            elseif band then
-                lifecycle.publishHealth(record.id, band, row.told)
-                row.told, row.next = band, nil
+            local health = damage and SC.Call.value(damage, "getHealth")
+            local band, told = healthBand(health), before[record.id]
+            if band and told and band ~= told and healthBand(health + HEALTH_MARGIN) ~= told
+                and healthBand(health - HEALTH_MARGIN) ~= told then
+                lifecycle.publishHealth(record.id, band, told)
+                told = band
             end
-            now[record.id] = row
+            now[record.id] = told or band
         end
     end
 end

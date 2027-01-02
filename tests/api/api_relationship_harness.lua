@@ -131,15 +131,17 @@ check(new.events.on("health.changed", function(data)
 end), "an add-on can listen to health.changed")
 check(look(20, 20, 20) == "", "the first look is silent")
 check(look(95, 95, 95, 95) == "sc-rel-api critical>fine", "a recovery is told once")
-check(look(89, 91, 89, 91, 89) == "", "a value on the edge tells nothing")
-check(look(70, 70) == "sc-rel-api fine>hurt" and look(40, 40) == "sc-rel-api hurt>badly_hurt"
+check(look(86) == "sc-rel-api fine>hurt" and look(92) == "" and look(94) == "sc-rel-api hurt>fine",
+    "a change clear of the edge is told at the first look")
+check(look(89, 91, 88, 91, 89) == "", "a value on the edge tells nothing")
+check(look(70) == "sc-rel-api fine>hurt" and look(40, 40) == "sc-rel-api hurt>badly_hurt"
     and look(10, 10) == "sc-rel-api badly_hurt>critical", "each band is told")
 SC.CompanionView.pulseHealth(now * 1000 + 500)
 health = 95
 SC.CompanionView.pulseHealth(now * 1000 + 600)
 SC.CompanionView.pulseHealth(now * 1000 + 700)
 drain()
-check(#bands == 1, "two looks are a second apart")
+check(#bands == 1, "and nobody is looked at more than once a second")
 dead = true
 check(look(95, 95) == "", "a death is not a health change")
 dead = false

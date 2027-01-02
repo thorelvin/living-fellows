@@ -194,7 +194,7 @@ lf.events.on("health.changed", function(event)
 end)
 ```
 
-It can take a second or two. The state somebody has after a load is not an event, so read it once in `game.ready`. A death has its own events, `companion.died` and `person.died`.
+It comes within a few seconds, and a point or two across the line doesn't count yet. The state somebody has after a load is not an event, so read it once in `game.ready`. A death has its own events, `companion.died` and `person.died`.
 
 ## Offer help to an injured companion
 
