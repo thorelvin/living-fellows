@@ -21,6 +21,15 @@ function Get-AddonFiles([string]$Folder) {
 
 & (Join-Path $ProjectRoot 'scripts/Run-TestGroups.ps1') -Name 'api-notes' -GameRoot $GameRoot
 
+# The frozen copy always runs: it proves that API 1.0 still works. An example
+# that has changed since then runs as well and must pass the same checks.
+function Get-ExampleRoots([string]$Name) {
+    $example = Join-Path $ProjectRoot "addons/examples/$Name"
+    $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.0/$Name"
+    $frozen
+    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) { $example }
+}
+
 $kit = Join-Path $ProjectRoot 'scripts/Test-Addon.ps1'
 foreach ($name in @('event-logger', 'voice-pack')) {
     $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.0/$name"
@@ -49,25 +58,22 @@ foreach ($expected in @(
     if ($expected -cnotin $emptyOutput) { throw "Empty API 1.0 fixture did not report: $expected" }
 }
 Write-Output 'API_EMPTY_FIXTURE_PASS kit=1.0'
-$perimeter = Join-Path $ProjectRoot 'addons/examples/perimeter-walk'
-$frozenPerimeter = Join-Path $ProjectRoot 'tests/api/fixtures/1.0/perimeter-walk'
-if (((Get-AddonFiles $frozenPerimeter) -join "`n") -cne ((Get-AddonFiles $perimeter) -join "`n")) {
-    throw 'The perimeter example differs from its frozen API 1.0 fixture.'
-}
-$perimeterOutput = @(& $kit -AddonRoot $perimeter -GameRoot $GameRoot)
-$perimeterResult = $LASTEXITCODE
-$perimeterOutput | Write-Output
-if ($perimeterResult -ne 0) { throw 'Perimeter example failed.' }
-foreach ($expected in @(
-    'ADDON_KIT_SCENARIO_PASS events=1 tasks=0',
-    'ADDON_KIT_LABELS_PASS jobs=1 activities=1',
-    'ADDON_KIT_PERIMETER_PASS rounds=1 open_job=1',
-    'ADDON_KIT_OPEN_JOB_REMOVAL_PASS',
-    'ADDON_KIT_OPEN_JOB_REINSTALL_PASS',
-    'VOICE_TEXT_PASS lines=6 twins=0 topics=3 errors=0 warnings=0',
-    'ADDON_TEST_PASS static stock_kahlua text'
-)) {
-    if ($expected -cnotin $perimeterOutput) { throw "Perimeter example did not report: $expected" }
+foreach ($root in @(Get-ExampleRoots 'perimeter-walk')) {
+    $perimeterOutput = @(& $kit -AddonRoot $root -GameRoot $GameRoot)
+    $perimeterResult = $LASTEXITCODE
+    $perimeterOutput | Write-Output
+    if ($perimeterResult -ne 0) { throw 'Perimeter example failed.' }
+    foreach ($expected in @(
+        'ADDON_KIT_SCENARIO_PASS events=1 tasks=0',
+        'ADDON_KIT_LABELS_PASS jobs=1 activities=1',
+        'ADDON_KIT_PERIMETER_PASS rounds=1 open_job=1',
+        'ADDON_KIT_OPEN_JOB_REMOVAL_PASS',
+        'ADDON_KIT_OPEN_JOB_REINSTALL_PASS',
+        'VOICE_TEXT_PASS lines=6 twins=0 topics=3 errors=0 warnings=0',
+        'ADDON_TEST_PASS static stock_kahlua text'
+    )) {
+        if ($expected -cnotin $perimeterOutput) { throw "Perimeter example did not report: $expected" }
+    }
 }
 $searchRoot = Join-Path $ProjectRoot 'tests/api/fixtures/search-kit'
 $searchOutput = @(& $kit -AddonRoot $searchRoot -GameRoot $GameRoot)
@@ -92,23 +98,20 @@ $searchCases = @(
 )
 foreach ($case in $searchCases) {
     $name = $case.Name
-    $example = Join-Path $ProjectRoot "addons/examples/$name"
-    $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.0/$name"
-    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) {
-        throw "The $name example differs from its frozen API 1.0 fixture."
-    }
-    $caseOutput = @(& $kit -AddonRoot $example -GameRoot $GameRoot)
-    $caseResult = $LASTEXITCODE
-    $caseOutput | Write-Output
-    if ($caseResult -ne 0) { throw "API 1.0 example failed: $name" }
-    foreach ($expected in $case.Expected) {
-        if ($expected -cnotin $caseOutput) { throw "$name did not report: $expected" }
-    }
-    if (-not ($caseOutput -cmatch '^VOICE_TEXT_PASS lines=[1-9][0-9]* .* errors=0 warnings=0$')) {
-        throw "$name text must pass without warnings."
-    }
-    if ($name -eq 'lynn-repair-shop' -and -not ($caseOutput -cmatch '^ADDON_FOLK_ASSETS_PASS ')) {
-        throw 'The Lynn example did not validate its installed items and outfit.'
+    foreach ($root in @(Get-ExampleRoots $name)) {
+        $caseOutput = @(& $kit -AddonRoot $root -GameRoot $GameRoot)
+        $caseResult = $LASTEXITCODE
+        $caseOutput | Write-Output
+        if ($caseResult -ne 0) { throw "API 1.0 example failed: $name" }
+        foreach ($expected in $case.Expected) {
+            if ($expected -cnotin $caseOutput) { throw "$name did not report: $expected" }
+        }
+        if (-not ($caseOutput -cmatch '^VOICE_TEXT_PASS lines=[1-9][0-9]* .* errors=0 warnings=0$')) {
+            throw "$name text must pass without warnings."
+        }
+        if ($name -eq 'lynn-repair-shop' -and -not ($caseOutput -cmatch '^ADDON_FOLK_ASSETS_PASS ')) {
+            throw 'The Lynn example did not validate its installed items and outfit.'
+        }
     }
 }
 $refusals = Join-Path $ProjectRoot 'tests/api/fixtures/kit-field-refusals'
@@ -176,31 +179,28 @@ foreach ($name in @('hired-hand', 'zombie-pen', 'field-serum', 'hold-the-doorway
 }
 # The installer and reinstaller must see the same three actions. The kit
 # exercises the listeners with synthetic data, without starting a rescue.
-$steady = Join-Path $ProjectRoot 'addons/examples/steady-hand'
-$frozenSteady = Join-Path $ProjectRoot 'tests/api/fixtures/1.0/steady-hand'
-if (((Get-AddonFiles $steady) -join "`n") -cne ((Get-AddonFiles $frozenSteady) -join "`n")) {
-    throw 'A Steady Hand differs from its frozen API 1.0 fixture.'
-}
-$steadyOutput = @(& $kit -AddonRoot $frozenSteady -GameRoot $GameRoot)
-$steadyResult = $LASTEXITCODE
-$steadyOutput | Write-Output
-$steadyLines = @($steadyOutput | ForEach-Object { ([string]$_).TrimEnd() })
-$steadyReady = '[LivingFellows/api] example.steady 1.0.0: 0 lines, 2 listeners, 3 of 3 definitions ready'
-if ($steadyResult -ne 0 -or @($steadyOutput -ceq $steadyReady).Count -ne 2) {
-    throw 'A Steady Hand did not register on installation and return.'
-}
-foreach ($expected in @(
-    "example.steady`texample.steady:carry@label`tinteractions-label`t1`tOffer a lift`t0",
-    "example.steady`texample.steady:assist@label`tinteractions-label`t1`tOffer an arm`t0",
-    "example.steady`texample.steady:rest@label`tinteractions-label`t1`tRest here`t0",
-    'ADDON_KIT_SCENARIO_PASS events=2 tasks=0',
-    'ADDON_KIT_REMOVAL_PASS',
-    'ADDON_KIT_RESTORE_PASS',
-    'VOICE_TEXT_PASS lines=3 twins=0 topics=3 errors=0 warnings=0',
-    'ADDON_TEST_PASS static stock_kahlua text'
-)) {
-    if (@($steadyLines -ceq $expected).Count -ne 1) {
-        throw "Unexpected A Steady Hand output for $expected"
+foreach ($root in @(Get-ExampleRoots 'steady-hand')) {
+    $steadyOutput = @(& $kit -AddonRoot $root -GameRoot $GameRoot)
+    $steadyResult = $LASTEXITCODE
+    $steadyOutput | Write-Output
+    $steadyLines = @($steadyOutput | ForEach-Object { ([string]$_).TrimEnd() })
+    $steadyReady = '[LivingFellows/api] example.steady 1.0.0: 0 lines, 2 listeners, 3 of 3 definitions ready'
+    if ($steadyResult -ne 0 -or @($steadyOutput -ceq $steadyReady).Count -ne 2) {
+        throw 'A Steady Hand did not register on installation and return.'
+    }
+    foreach ($expected in @(
+        "example.steady`texample.steady:carry@label`tinteractions-label`t1`tOffer a lift`t0",
+        "example.steady`texample.steady:assist@label`tinteractions-label`t1`tOffer an arm`t0",
+        "example.steady`texample.steady:rest@label`tinteractions-label`t1`tRest here`t0",
+        'ADDON_KIT_SCENARIO_PASS events=2 tasks=0',
+        'ADDON_KIT_REMOVAL_PASS',
+        'ADDON_KIT_RESTORE_PASS',
+        'VOICE_TEXT_PASS lines=3 twins=0 topics=3 errors=0 warnings=0',
+        'ADDON_TEST_PASS static stock_kahlua text'
+    )) {
+        if (@($steadyLines -ceq $expected).Count -ne 1) {
+            throw "Unexpected A Steady Hand output for $expected"
+        }
     }
 }
 Write-Output 'API_KIT_STEADY_HAND_PASS interactions=3 listeners=2'
@@ -250,45 +250,42 @@ $stories = [ordered]@{
     'old-friends' = 'dialogue=0 folk=3'
 }
 foreach ($name in $stories.Keys) {
-    $example = Join-Path $ProjectRoot "addons/examples/$name"
-    $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.0/$name"
-    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) {
-        throw "The $name example differs from its frozen API 1.0 fixture."
-    }
-    $output = @(& $kit -AddonRoot $frozen -GameRoot $GameRoot)
-    $result = $LASTEXITCODE
-    $output | Write-Output
-    if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
-        throw "API 1.0 example install, removal or return failed: $name"
-    }
-    if (@($output -cmatch "^ADDON_KIT_DEFINITIONS_PASS $($stories[$name]) ").Count -ne 2) {
-        throw "API 1.0 example definitions did not validate on install and return: $name"
-    }
-    if ($name -ceq 'til-death-us-do-part') {
-        $homeReady = '[LivingFellows/api] example.tildeath 1.0.0: 0 lines, 3 listeners, 4 of 4 definitions ready'
-        $homeDefs = 'ADDON_KIT_DEFINITIONS_PASS dialogue=1 folk=0 groups=0 npcs=0 scenarios=1 quests=0'
-        foreach ($expected in @($homeReady, $homeDefs)) {
-            if (@($output -ceq $expected).Count -ne 2) {
-                throw "Expected on installation and return: $expected"
-            }
+    foreach ($root in @(Get-ExampleRoots $name)) {
+        $output = @(& $kit -AddonRoot $root -GameRoot $GameRoot)
+        $result = $LASTEXITCODE
+        $output | Write-Output
+        if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
+            throw "API 1.0 example install, removal or return failed: $name"
         }
-        $homeLines = @($output | ForEach-Object { ([string]$_).TrimEnd() })
-        foreach ($expected in @(
-            "example.tildeath`texample.tildeath:bedside@label`tinteractions-label`t1`tCheck in with Kate`t0",
-            "example.tildeath`texample.tildeath:leave_together@label`tinteractions-label`t1`tOffer to help Kate leave`t0",
-            "example.tildeath`texample.tildeath:home`tscenario-label`t1`tTil Death Us Do Part`t0",
-            "example.tildeath`texample.tildeath:home`tscenario-description`t1`tYou play Bob Smith. Your wife Kate Smith broke her leg. Someone is trying the door.`t0",
-            "example.tildeath`texample.tildeath:home.site`tscenario-label`t1`tUpstairs in north Muldraugh`t0",
-            "example.tildeath`texample.tildeath:home.outfit.player`tscenario-outfit`t1`tBob Smith's denim shirt, black trousers and black shoes. Choose Bald Spot at character creation.`t0",
-            "example.tildeath`texample.tildeath:home.outfit.partner`tscenario-outfit`t1`tKate Smith wears a white blouse, navy trousers and black shoes`t0",
-            'ADDON_KIT_SCENARIO_PASS events=3 tasks=1',
-            'ADDON_FOLK_ASSETS_PASS outfits=0 items=3'
-        )) {
-            if (@($homeLines -ceq $expected).Count -ne 1) {
-                throw "Expected once in Til Death Us Do Part: $expected"
-            }
+        if (@($output -cmatch "^ADDON_KIT_DEFINITIONS_PASS $($stories[$name]) ").Count -ne 2) {
+            throw "API 1.0 example definitions did not validate on install and return: $name"
         }
-        Write-Output 'API_KIT_HOME_STORY_PASS interactions=2 listeners=3 tasks=1'
+        if ($name -ceq 'til-death-us-do-part') {
+            $homeReady = '[LivingFellows/api] example.tildeath 1.0.0: 0 lines, 3 listeners, 4 of 4 definitions ready'
+            $homeDefs = 'ADDON_KIT_DEFINITIONS_PASS dialogue=1 folk=0 groups=0 npcs=0 scenarios=1 quests=0'
+            foreach ($expected in @($homeReady, $homeDefs)) {
+                if (@($output -ceq $expected).Count -ne 2) {
+                    throw "Expected on installation and return: $expected"
+                }
+            }
+            $homeLines = @($output | ForEach-Object { ([string]$_).TrimEnd() })
+            foreach ($expected in @(
+                "example.tildeath`texample.tildeath:bedside@label`tinteractions-label`t1`tCheck in with Kate`t0",
+                "example.tildeath`texample.tildeath:leave_together@label`tinteractions-label`t1`tOffer to help Kate leave`t0",
+                "example.tildeath`texample.tildeath:home`tscenario-label`t1`tTil Death Us Do Part`t0",
+                "example.tildeath`texample.tildeath:home`tscenario-description`t1`tYou play Bob Smith. Your wife Kate Smith broke her leg. Someone is trying the door.`t0",
+                "example.tildeath`texample.tildeath:home.site`tscenario-label`t1`tUpstairs in north Muldraugh`t0",
+                "example.tildeath`texample.tildeath:home.outfit.player`tscenario-outfit`t1`tBob Smith's denim shirt, black trousers and black shoes. Choose Bald Spot at character creation.`t0",
+                "example.tildeath`texample.tildeath:home.outfit.partner`tscenario-outfit`t1`tKate Smith wears a white blouse, navy trousers and black shoes`t0",
+                'ADDON_KIT_SCENARIO_PASS events=3 tasks=1',
+                'ADDON_FOLK_ASSETS_PASS outfits=0 items=3'
+            )) {
+                if (@($homeLines -ceq $expected).Count -ne 1) {
+                    throw "Expected once in Til Death Us Do Part: $expected"
+                }
+            }
+            Write-Output 'API_KIT_HOME_STORY_PASS interactions=2 listeners=3 tasks=1'
+        }
     }
 }
 
