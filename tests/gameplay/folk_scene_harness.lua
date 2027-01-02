@@ -355,7 +355,7 @@ for folk, card in pairs(authored.cards) do
             "every ordinary reply shape has two different follows, so a daily card does not repeat word for word")
     end
 end
-check(total == 41, "all 41 recruitable folk have an authored card")
+check(total == 42, "all 42 recruitable folk have an authored card")
 for _, pair in ipairs(authored.pairs) do
     check(not ids[pair.id] and #pair.roles == 2 and #pair.beats >= 3 and #pair.beats <= 6,
         "paired scene has unique identity and uses the standard packet bounds")

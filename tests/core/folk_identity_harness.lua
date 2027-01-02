@@ -186,6 +186,16 @@ check(joinMemories[refusedRecord.id] == nil and joinMemories[record.id] == nil,
 local nicknamed, nickReason = SC.NicknameLife.onRecruit(joinedActor, fixture.player)
 check(not nicknamed and nickReason == "oddball", "joined Strange Folk retain their authored name at recruitment")
 
+-- Denny keeps out of fights from the first step, unless the player says otherwise.
+local function doctrineOf(actor) return commands.peek(actor).combatDoctrine end
+local run, _, runActor, runRecord = newGroup("jogger_denny_ruckle", "denny")
+check(doctrineOf(joinedActor) ~= "stealth" and recruitment.ask(run, fixture.player, true)
+    and recruitment.startTrial(run, fixture.player, true) and doctrineOf(runActor) == "stealth"
+    and commands.peek(runActor).combatMode == "passive", "his own way of fighting, not the team's")
+check(commands.issue(runRecord.id, "set_combat_doctrine", "ranged_support", fixture.player)
+    and recruitment.decide(run, fixture.player, "join") and doctrineOf(runActor) == "ranged_support",
+    "the player's order outlasts the trial")
+
 local exported = commands.export(joinedActor)
 commands.reset(joinedActor)
 local cold, coldRecord = newActor(joinedRecord.id)
@@ -571,6 +581,6 @@ for folk, kit in pairs(SC.FolkVoiceLines) do
         "every Strange Folk kit names a short Journal occupation: " .. tostring(folk))
     occupations = occupations + 1
 end
-check(occupations == 41, "all 41 recruitable folk have a Journal occupation")
+check(occupations == 42, "all 42 recruitable folk have a Journal occupation")
 
 SC_TEST_REPORT = "FOLK_IDENTITY_PASS checks=" .. tostring(checks)

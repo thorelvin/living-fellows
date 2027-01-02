@@ -868,7 +868,7 @@ local definitions = {
     { id = "jogger_denny_ruckle", name = "Denny Ruckle",
         site = "home_street",
         archetype = "oddball_roamer", kind = "roamer",
-        recruitment = false, firstEligibleOffsetDays = 3,
+        recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "Denny", surname = "Ruckle",
             gender = "male", outfit = "FitnessInstructor",
             extras = { "Base.Hat_Sweatband" }, gore = 0.15, dirt = 0.5, holes = 0.5,

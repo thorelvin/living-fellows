@@ -3963,7 +3963,11 @@ local function transitionFactionMembership(actor, specification, player)
         -- member who completes keeps whatever the player has set since.
         if current.recruited ~= true then staged.scavenge = recruitScavengeDefault() end
         staged.workMode = workModes[staged.workMode] and staged.workMode or "auto"
-        applyDoctrine(staged, teamDoctrineForPlayer(player))
+        -- Somebody with their own way of fighting starts with it, and keeps
+        -- what the player has set since.
+        local own = identity and identity.doctrine and identity.doctrine(staged.folk)
+        if not own then applyDoctrine(staged, teamDoctrineForPlayer(player))
+        elseif current.recruited ~= true then applyDoctrine(staged, own) end
     else
         staged.group = nil
         staged.scavenge = false

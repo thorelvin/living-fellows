@@ -1,10 +1,12 @@
 -- SPDX-License-Identifier: MIT
 -- Denny runs early, hides out of sight, waits for quiet, and only tells what he saw.
 local SC = LivingFellows
-local checks, clock = 0, 100000
+local checks, clock, hours = 0, 100000, 500
+function getGameTime() return { getWorldAgeHours = function() return hours end } end
 local function check(value, message) checks = checks + 1 assert(value, "jogger check " .. checks .. ": " .. message) end
 
 local HOUSE = {}
+BLIND = false
 local squares = {}
 local function square(x, y, z)
     local key = x .. "," .. y .. "," .. (z or 0)
@@ -22,7 +24,7 @@ SC.Registry = { byId = function(id) return id == "denny" and { actor = denny } o
 SC.GameplayUtil = {
     nowMs = function() return clock end, isValidActor = function(a) return a ~= nil end, isDead = function(a) return a.dead == true end,
     position = function(a) return a.x, a.y, a.z end,
-    distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end, canSee = function() return true end,
+    distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end, canSee = function() return not BLIND end,
     gridSquare = square, squareOf = function(a) return square(math.floor(a.x), math.floor(a.y), a.z) end,
     isSquareFree = function(s) return s.taken ~= true end,
     inventory = function(a) return a.inv end, inventoryItemsDeep = function(inv) return inv.items end, itemType = function(i) return i.kind end,
@@ -59,7 +61,7 @@ check(Jogger.onSpawn(group, denny) and Jogger.onSpawn(group, denny) and given ==
 Jogger.pulse(group, player, clock) Jogger.pulse(group, player, clock + 100)
 check(group.met == 1 and heard("greet") == 1, "he says hello once")
 Jogger.pulse(group, player, clock + 7000) Jogger.pulse(group, player, clock + 9000) check(heard("thirsty") == 1, "and asks for water once")
-check(Jogger.canRecruit() == false and Jogger.avoidsZombieCombat() == true, "he runs alone and never fights")
+check(Jogger.canRecruit(group) == false and Jogger.avoidsZombieCombat() == true, "he joins no stranger and never fights")
 
 -- Laps: runs, never sprints, and stops to talk.
 check(select(2, tick(1000)) == "jogger_talks", "he stays to talk")
@@ -125,6 +127,41 @@ check(not offered("ask_home") and not Jogger.action(group, "ask_home", player), 
 put(player, "Base.WaterBottle") Jogger.action(group, "give_water", player) check(count(player, "Base.GranolaBar") == 1, "a bar for the second")
 put(player, "Base.WaterBottle") check(not offered("give_water") and not Jogger.action(group, "give_water", player) and count(player, "Base.WaterBottle") == 1, "two are enough")
 check(offered("ask_home") and Jogger.action(group, "ask_home", player) and heard("home") == 1 and not offered("ask_home"), "he tells it once")
+
+-- Two bottles make a friend: he can be asked along, on a trial first.
+local joining = { status = "available" }
+local calls = {}
+SC.FactionRecruitment = { summary = function() return joining end,
+    ask = function() calls[#calls + 1] = "ask" joining.status = "candidate" return true end,
+    startTrial = function() calls[#calls + 1] = "trial" joining.status = "trial" return true, "trial_started" end,
+    decide = function(_, _, forced) calls[#calls + 1] = "decide:" .. tostring(forced) joining.status = "returned" return true end }
+group.oddball.water = 1
+check(not offered("recruit") and not Jogger.canRecruit(group) and not Jogger.action(group, "recruit", player) and #calls == 0, "one bottle is not enough")
+group.oddball.water = 2
+check(offered("recruit").enabled and Jogger.canRecruit(group) == true and Jogger.action(group, "recruit", player), "two are")
+check(table.concat(calls, ",") == "ask,trial" and not offered("recruit") and offered("recruitment_decide").enabled == false, "a trial first, the answer later")
+joining.canDecide = true check(offered("recruitment_decide").enabled and Jogger.action(group, "recruitment_decide", player) and calls[3] == "decide:nil", "then his own answer")
+
+-- Hurt him: he never hits back. He is off, and for a day nobody gets near him.
+tick(40000) tick(40000) denny.x, denny.y, player.x, player.y = 0.5, 0.5, -3.5, 0.5
+joining.status = "trial" group.oddball.sawX, group.oddball.sawCount = 77, 3
+check(Jogger.action(group, "hurt", player) == true and group.standing ~= "Hostile" and heard("hurt") == 1, "no war")
+check(calls[#calls] == "decide:return", "a trial run ends there and then")
+check(#Jogger.menuOptions(group, player) == 0 and select(2, Jogger.action(group, "ask_news", player)) == "jogger_scared"
+    and select(2, Jogger.canRecruit(group)) == "jogger_scared", "nothing to talk about")
+asked = nil local flees = heard("flee")
+check(tick(1000) == "jogger_flee" and asked.sprint and asked.where.x > 0 and heard("away") == 1 and heard("flee") == flees, "he sprints away from the player")
+check(group.oddball.sawX == 77 and group.oddball.sawCount == 3, "the player is not a zombie he tells about")
+tick(500, { { x = -6.5, y = 0.5, z = 0 } }) check(group.oddball.sawX == -7 and group.oddball.sawCount == 1, "a real one is, and only that one")
+BLIND, player.x = true, -9.5 check(tick(500) == "jogger_hide", "he can't run from what he can't see")
+player.x = -4.5 check(tick(500) == "jogger_flee", "but he hears them close by") BLIND = false
+group.standing = "Hostile" hours = hours + 25 check(tick(500) == "jogger_flee", "hostile or not, he only runs") group.standing = "Wary"
+check(tick(500) ~= "jogger_flee" and #Jogger.menuOptions(group, player) > 0 and Jogger.canRecruit(group) == true, "a day later he has calmed down")
+
+-- Far from his old street he starts new laps where he is.
+tick(40000) tick(40000) denny.x = 300.5 player.x = 0 tick(1000) check(group.oddball.homeX == 300, "new laps, not a run home across the map")
+denny.x = denny.x + 20 tick(1000) check(group.oddball.homeX == 300, "the same street stays the same street")
+player.x, player.y = denny.x, denny.y
 player.x = player.x + 30 check(#Jogger.menuOptions(group, player) == 0 and not Jogger.action(group, "ask_news", player), "not from far away")
 for key, value in pairs(group.oddball) do local kind = type(value) if key == "lines" then for _, n in pairs(value) do check(type(n) == "number", "saved counters") end
     else check(kind == "string" or kind == "number" or kind == "boolean", "only plain values are saved: " .. key) end end

@@ -30,6 +30,8 @@ local animalsByFolk = {
     milli_tea_and_trouble = { "dumpling", "bandit" },
 }
 local rivalOf = { doctor_pest = "bluegrass_bolt", bluegrass_bolt = "doctor_pest" }
+-- How somebody fights when they come along, where that isn't the team's way.
+local doctrines = { jogger_denny_ruckle = "stealth" }
 local observations = setmetatable({}, { __mode = "k" })
 
 function Folk.known(folk)
@@ -44,6 +46,10 @@ function Folk.known(folk)
     local members = memberProfiles[id]
     if members then return members[member] == true end
     return member == nil
+end
+
+function Folk.doctrine(folk)
+    return Folk.known(folk) and doctrines[folk] or nil
 end
 
 -- Version 0.27.141 saved the encounter without distinguishing its two actors.

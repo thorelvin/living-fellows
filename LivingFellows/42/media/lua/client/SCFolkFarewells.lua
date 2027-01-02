@@ -211,6 +211,11 @@ local profiles = {
         grief = "I don't know how to give a report that ends with losing {name}.",
         fond = "Dusk makes me think of {name}. Short and true, the way a report should be.",
     },
+    jogger_denny_ruckle = {
+        lastWords = { "Huh. So this is... stopping.", "Tell Karen... I was nearly home." },
+        grief = "I keep looking down the road for {name}. He was always just about to come around the corner.",
+        fond = "I took the stairs two at a time today and thought of {name}. He'd have taken three.",
+    },
 }
 
 local dayMs = 86400000

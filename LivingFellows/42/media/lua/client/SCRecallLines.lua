@@ -391,6 +391,11 @@ local folkJoins = {
         "I joined {when}. It was pleasant to get to the end of a conversation without making change.",
         "I came along {when}. I'd spent enough time on my side of a counter.",
     },
+    jogger_denny_ruckle = {
+        "I remember {place}, {when}. First time in ages I stopped and my legs didn't argue.",
+        "I joined {when}. I'd forgotten that running toward somebody is also an option.",
+        "I came along {when}. I told myself it was one lap. I'm still on it.",
+    },
 }
 R.folkJoins = {}
 for folk, lines in pairs(folkJoins) do

@@ -15,6 +15,8 @@ local AFRAID, CAUGHT, CALM_MS = 14, 6, 30000
 local GIVE_UP_MS, LAP_MS = 9000, 20000
 -- Standing still this long on the way means: no way through, take another.
 local STUCK_MS, LAP_STUCK_MS = 1600, 3500
+-- Two bottles of water make a friend. A blow frightens him for a whole day.
+local FRIEND_WATER, SCARED_HOURS = 2, 24
 
 -- Where each one runs or hides. Only for this session: after a load he looks
 -- around and decides again.
@@ -25,6 +27,8 @@ local LINES = {
         "Morning! Is it still morning?",
         "You walk? On purpose?" },
     flee = { "Nope.", "Oh no. No, no, no.", "Not today. Bye.", "On your left!" },
+    hurt = { "Ow! What was that for?", "Hey! I didn't do anything!" },
+    away = { "Stay away from me!", "I'm faster than you. Don't try it." },
     hide = { "Shh. I'm not here.", "If anybody asks, I went north.", "Don't look at me. They'll look at me." },
     out = { "Are they gone? I counted to a hundred. Twice.", "Okay. That was good interval training.",
         "My leg's asleep. Best hide all week, though." },
@@ -43,6 +47,13 @@ local function actorFor(group) return SC.OddballKit.livingActor(group) end
 local function say(actor, value, pool)
     value.lines = type(value.lines) == "table" and value.lines or {}
     return SC.Oddballs.say(actor, SC.OddballKit.nextLine(LINES[pool], value, pool), { id = ID, beat = pool })
+end
+
+-- Somebody he can't trust right now: he runs from them, and never hits back.
+local function scared(value, group)
+    if group.standing == "Hostile" then return true end
+    local now = SC.OddballKit.ageHours()
+    return value.scaredUntil ~= nil and now ~= nil and now < value.scaredUntil
 end
 
 local function bottleOf(player)
@@ -64,6 +75,7 @@ function Jogger.pulse(group, player, current)
     local value, actor = story(group), actorFor(group)
     if not value then return false, "wrong_oddball" end
     local state = actor and running[actor]
+    if scared(value, group) then return true, value.stage end
     if value.greeted ~= true and not (state and state.fleeing) and SC.OddballKit.seenWithin(actor, player, 7) then
         value.greeted, value.askAt = true, (tonumber(current) or U().nowMs()) + 6000
         SC.Oddballs.markMet(group, "direct")
@@ -76,7 +88,14 @@ function Jogger.pulse(group, player, current)
 end
 
 function Jogger.avoidsZombieCombat() return true end
-function Jogger.canRecruit() return false, "jogger_runs_alone" end
+
+function Jogger.canRecruit(group)
+    local value = story(group)
+    if not value then return false, "wrong_oddball" end
+    if scared(value, group) then return false, "jogger_scared" end
+    if (tonumber(value.water) or 0) < FRIEND_WATER then return false, "jogger_needs_water" end
+    return true
+end
 
 -- Zombies near enough to matter, and the nearest of them.
 local function danger(actor, snapshot)
@@ -95,11 +114,20 @@ end
 function Jogger.intentFor(actor, player, snapshot, group)
     local value = story(group)
     if not value then return nil end
-    if group.standing == "Hostile" then return { mode = "hostile", priority = 110 } end
     local list, nearest, closest = danger(actor, snapshot)
+    local zombie, zombies, fromPlayer = nearest, #list, false
+    -- The player who hurt him counts like a zombie, as long as he knows where they are.
+    if player and scared(value, group) then
+        local range = U().distance(actor, player)
+        if range <= CAUGHT or range <= AFRAID and U().canSee(actor, player) == true then
+            list[#list + 1] = player
+            if range < closest then nearest, closest, fromPlayer = player, range, true end
+        end
+    end
     local state = running[actor]
     if nearest then
-        return { mode = "jogger_flee", priority = 82, target = nearest, closest = closest, threats = list }
+        return { mode = "jogger_flee", priority = 82, target = nearest, closest = closest, threats = list,
+            zombie = zombie, zombies = zombies, fromPlayer = fromPlayer }
     end
     if state and state.fleeing then return { mode = "jogger_hide", priority = 82 } end
     return { mode = "jogger_lap", priority = 40 }
@@ -173,12 +201,14 @@ local function flee(actor, value, intent, current)
     if not state or not state.fleeing then
         state = { fleeing = true, tried = {} }
         running[actor] = state
-        say(actor, value, "flee")
+        say(actor, value, intent.fromPlayer and "away" or "flee")
     end
     state.quietSince = nil
     -- What he tells later is what he really saw.
-    local zx, zy = U().position(intent.target)
-    if zx then value.sawX, value.sawY, value.sawCount = math.floor(zx), math.floor(zy), #intent.threats end
+    if intent.zombie then
+        local zx, zy = U().position(intent.zombie)
+        if zx then value.sawX, value.sawY, value.sawCount = math.floor(zx), math.floor(zy), intent.zombies end
+    end
     local there = state.spot and U().distance(actor, state.spot) <= 1.5
     if there and intent.closest > CAUGHT then
         if state.hidden ~= true then
@@ -220,11 +250,13 @@ local function wait(actor, value, current)
     return true, "jogger_hidden"
 end
 
--- Laps around the place where he was first seen.
+-- Laps around the place where he was first seen, or where he ended up since.
 local function lap(actor, player, value, current)
     local x, y, z = U().position(actor)
     if not x then return false, "jogger_idle" end
-    value.homeX, value.homeY = value.homeX or math.floor(x), value.homeY or math.floor(y)
+    if not value.homeX or (x - value.homeX) ^ 2 + (y - value.homeY) ^ 2 > 3600 then
+        value.homeX, value.homeY = math.floor(x), math.floor(y)
+    end
     local state = running[actor] or { lapAt = current + 6000 }
     running[actor] = state
     -- He really stops for someone who comes up to him, and stays until they go.
@@ -281,37 +313,73 @@ end
 
 function Jogger.menuOptions(group, player)
     local value, actor = story(group), actorFor(group)
-    if not value or not SC.OddballKit.seenWithin(actor, player, 7) then return {} end
+    if not value or scared(value, group) or not SC.OddballKit.seenWithin(actor, player, 7) then return {} end
     local options = { { id = "ask_news", label = "Ask what he's seen", enabled = true } }
-    if (tonumber(value.water) or 0) < 2 then
+    if (tonumber(value.water) or 0) < FRIEND_WATER then
         local has = bottleOf(player) ~= nil
         options[#options + 1] = { id = "give_water", label = "Give him a bottle of water", enabled = has,
             detail = not has and "You need a water bottle." or nil }
-    elseif value.toldHome ~= true then
+        return options
+    end
+    if value.toldHome ~= true then
         options[#options + 1] = { id = "ask_home", label = "Ask why he still runs", enabled = true }
     end
+    local joining = SC.FactionRecruitment and SC.FactionRecruitment.summary(group.id)
+    if joining and joining.status == "trial" then
+        options[#options + 1] = { id = "recruitment_decide", label = "Ask Denny for his answer",
+            enabled = joining.canDecide == true }
+    else
+        options[#options + 1] = { id = "recruit", label = "Ask Denny to run with you", enabled = true }
+    end
     return options
+end
+
+-- He comes along on a trial first, like everybody else.
+local function join(group, player)
+    local allowed, reason = Jogger.canRecruit(group)
+    local recruitment = SC.FactionRecruitment
+    if not allowed then return false, reason end
+    if not recruitment then return false, "recruitment_unavailable" end
+    local summary = recruitment.summary(group.id)
+    if not summary or summary.status ~= "candidate" then
+        local asked, refusal = recruitment.ask(group.id, player, false)
+        if not asked then return false, refusal end
+    end
+    return recruitment.startTrial(group.id, player, false)
+end
+
+-- No revenge: he is off, and for a day nobody talks to him. Hit on a trial
+-- run, he ends it on the spot.
+local function hurt(group, value, actor, player)
+    value.scaredUntil = (SC.OddballKit.ageHours() or 0) + SCARED_HOURS
+    if actor then say(actor, value, "hurt") end
+    local recruitment = SC.FactionRecruitment
+    local summary = recruitment and recruitment.summary(group.id)
+    if summary and summary.status == "trial" then recruitment.decide(group.id, player, "return") end
+    return true, "jogger_scared"
 end
 
 function Jogger.action(group, action, player)
     local value, actor = story(group), actorFor(group)
     if not value then return false, "wrong_oddball" end
-    if action == "hurt" then
-        value.stage = "hostile"
-        return SC.Factions.forceStanding(group.id, "Hostile")
-    end
+    if action == "hurt" then return hurt(group, value, actor, player) end
+    if scared(value, group) then return false, "jogger_scared" end
     if not SC.OddballKit.seenWithin(actor, player, 7) then return false, "jogger_too_far" end
     if action == "ask_news" then
         local line = news(value, player)
         if line then SC.Oddballs.say(actor, line, { id = ID, beat = "news" }) else say(actor, value, "nothing") end
         return true, "jogger_news"
     end
-    if action == "ask_home" and (tonumber(value.water) or 0) >= 2 then
+    if action == "recruit" then return join(group, player) end
+    if action == "recruitment_decide" and SC.FactionRecruitment then
+        return SC.FactionRecruitment.decide(group.id, player)
+    end
+    if action == "ask_home" and (tonumber(value.water) or 0) >= FRIEND_WATER then
         value.toldHome = true
         say(actor, value, "home")
         return true, "jogger_home"
     end
-    if action ~= "give_water" or (tonumber(value.water) or 0) >= 2 then return false, "jogger_no_such_choice" end
+    if action ~= "give_water" or (tonumber(value.water) or 0) >= FRIEND_WATER then return false, "jogger_no_such_choice" end
     local bottle, inventory = bottleOf(player), U().inventory(actor)
     local source = bottle and select(1, U().call(bottle, "getContainer"))
     if not bottle or not source or not inventory

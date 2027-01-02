@@ -9,6 +9,8 @@ Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
 - A new Strange Folk: Denny Ruckle went out for his morning run in July and never stopped. Look for him on ordinary streets with homes along them. Torn running clothes, headband, and fitter than anybody you know.
 - He sees zombies early, sprints away from them and hides: behind a fence, in the bushes, in somebody's living room. When it has been quiet for half a minute he comes out and runs on. If they find him, he is off again.
 - Walk up to him and he stops. He can tell you where he last saw zombies, and he means it. He would love a bottle of water, and he has something for you in return.
+- After two bottles of water you can ask him to run with you. He decides after a trial, like everybody else. He keeps out of fights when he can. You can change that in his combat orders.
+- He never hits back. Hurt him and he runs from you, and for a whole day he won't talk to you.
 
 ## 0.27.530 - Following you with their eyes
 

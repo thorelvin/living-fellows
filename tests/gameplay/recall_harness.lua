@@ -155,7 +155,7 @@ for folk, pool in pairs(SC.RecallLines.folkJoins) do
     end
     joinCount = joinCount + 1
 end
-check(joinCount == 41, "both Sleeper and both Crabtree castings have their own memory")
+check(joinCount == 42, "both Sleeper and both Crabtree castings have their own memory")
 local clem = "duelist_clem_sutter"
 local pest = "doctor_pest"
 SC.Oddballs = { definition = function() return { recruitment = true } end }

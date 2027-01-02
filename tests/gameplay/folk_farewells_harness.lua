@@ -77,7 +77,7 @@ for id in pairs(profiles) do
         textCheck(pool.packets[1].variants[1].text, 24)
     end
 end
-check(profileCount == 41 and not F.lastWords({ recruited = true, folk = "sleeping_it_off" }),
+check(profileCount == 42 and not F.lastWords({ recruited = true, folk = "sleeping_it_off" }),
     "unqualified Sleeper and out-of-roster keys retain generic wording")
 commands.folk = "duelist_clem_sutter"
 D.reset(speaker)

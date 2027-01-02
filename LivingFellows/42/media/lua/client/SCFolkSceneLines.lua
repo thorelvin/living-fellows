@@ -891,6 +891,30 @@ lines.cards["survivalist05_mid_storyteller"] = {
     close = { "We can hear the rest when somebody wants to tell it.", "A little listening is good company by itself." },
 }
 
+lines.cards["jogger_denny_ruckle"] = {
+    id = "folk_denny_slow_down",
+    open = {
+        "Does anybody else feel worse when they sit down? I feel fine until I sit down.",
+        "My legs are still going. You can't see it, but they are.",
+        "I used to run so I'd have an hour without thinking. Now I've got all day, and it isn't helping.",
+    },
+    replies = {
+        agree = { "Sitting still is when it all catches up with you.", "I keep busy for the same reason. I just sweat less." },
+        tease = { "You've been sitting for nine seconds, Denny. That's a record.", "If you jog in place by the fire, you're doing the dishes too." },
+        pushback = { "You can't outrun a thing that's in your own head.", "Some of us need you rested more than we need you fast." },
+        comfort = { "Sit here. If anything comes, we'll all get up together.", "You don't have to think about it tonight. You only have to sit." },
+        deflect = { "My feet hurt just listening to this.", "Let's talk about it when I've had something to eat." },
+    },
+    follows = {
+        agree = { "So it isn't just me. That's oddly nice to hear.", "Right? It waits for you to get comfortable. Very rude." },
+        tease = { "Nine? I'd have said at least twelve.", "I'm good at dishes. You stand up for dishes." },
+        pushback = { "I know. I've got about five hundred miles that say you're right.", "Rested. Okay. I'll put it on the schedule." },
+        comfort = { "All of us getting up together. I hadn't thought of it that way.", "Just sit. Okay. I can probably do that for a minute." },
+        deflect = { "Toughen them up in salt water. I can talk about feet all night.", "Food's good. Food I can sit still for." },
+    },
+    close = { "Okay. I sat. Somebody write down the time.", "That wasn't so bad. Same time tomorrow, maybe." },
+}
+
 lines.cards["radio_rescue_nate_duvall"] = {
     id = "folk_nate_leave_word",
     open = {

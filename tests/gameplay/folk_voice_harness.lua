@@ -93,8 +93,8 @@ for _, id in ipairs(allIds) do
 end
 profileBeingChecked = ids[4]
 for _, line in ipairs(profiles[ids[4]].tableTea) do validate(line, 18) end
-check(#allIds == 41 and not profiles.sleeping_it_off,
-    "all 40 planned people and the second Sleeper have distinct profiles")
+check(#allIds == 42 and not profiles.sleeping_it_off,
+    "all 41 planned people and the second Sleeper have distinct profiles")
 
 local actor = T.actor("folk-voice-clem", 2, 1, { recruited = true })
 local other = T.actor("folk-voice-neutral", 2, 2, { recruited = true })
