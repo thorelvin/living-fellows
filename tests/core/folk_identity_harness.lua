@@ -210,17 +210,17 @@ check(#stories == 0, "a stray swing beside a zombie is an accident")
 hitRecord.runtime = nil blow(hitActor)
 check(#stories == 1 and stories[1] == hit.id .. ":hurt" and (commands.peek(hitActor).care.playerStrikes or 0) == 0,
     "on a trial run the story hears of the blow")
-local issued, oldIssue = {}, commands.issue
-commands.issue = function(id, command) issued[#issued + 1] = id .. ":" .. command return true end
+local issued, oldLife = {}, SC.CompanionLife
+SC.CompanionLife = { sendAway = function(id, reason) issued[#issued + 1] = id .. ":" .. reason return true end }
 for _ = 1, 3 do blow(runActor) end
 check(#issued == 0 and #stories == 1, "a companion bears three")
 blow(runActor)
-check(#issued == 1 and issued[1] == runRecord.id .. ":dismiss" and commands.peek(runActor).care.playerHostile ~= true,
+check(#issued == 1 and issued[1] == runRecord.id .. ":player_hit" and commands.peek(runActor).care.playerHostile ~= true,
     "then he leaves and never fights")
 for _ = 1, 4 do blow(joinedActor) end
 check(#issued == 1 and commands.peek(joinedActor).care.playerHostile == true, "others still fight back")
 commands.peek(joinedActor).care.playerHostile, commands.peek(joinedActor).care.playerStrikes = nil, nil
-commands.issue, oddballs.storyAction = oldIssue, oldStory
+SC.CompanionLife, oddballs.storyAction = oldLife, oldStory
 getPlayer, SC_TEST_CLOCK = oldPlayer, oldClock
 
 local exported = commands.export(joinedActor)

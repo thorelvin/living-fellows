@@ -352,7 +352,11 @@ end
 -- run, he ends it on the spot.
 local function hurt(group, value, actor, player)
     value.scaredUntil = (SC.OddballKit.ageHours() or 0) + SCARED_HOURS
-    if actor then say(actor, value, "hurt") end
+    if actor then
+        say(actor, value, "hurt")
+        -- He would finish bandaging the very person who just hit him.
+        if SC.Medical and SC.Medical.cancel then SC.Medical.cancel(actor, "player_hit", true) end
+    end
     local recruitment = SC.FactionRecruitment
     local summary = recruitment and recruitment.summary(group.id)
     if summary and summary.status == "trial" then recruitment.decide(group.id, player, "return") end

@@ -145,7 +145,8 @@ joining.canDecide = true check(offered("recruitment_decide").enabled and Jogger.
 -- Hurt him: he never hits back. He is off, and for a day nobody gets near him.
 tick(40000) tick(40000) denny.x, denny.y, player.x, player.y = 0.5, 0.5, -3.5, 0.5
 joining.status = "trial" group.oddball.sawX, group.oddball.sawCount = 77, 3
-check(Jogger.action(group, "hurt", player) == true and group.standing ~= "Hostile" and heard("hurt") == 1, "no war")
+local dropped SC.Medical = { cancel = function(actor, reason) dropped = actor == denny and reason end }
+check(Jogger.action(group, "hurt", player) == true and dropped == "player_hit" and group.standing ~= "Hostile" and heard("hurt") == 1, "no war")
 check(calls[#calls] == "decide:return", "a trial run ends there and then")
 check(#Jogger.menuOptions(group, player) == 0 and select(2, Jogger.action(group, "ask_news", player)) == "jogger_scared"
     and select(2, Jogger.canRecruit(group)) == "jogger_scared", "nothing to talk about")

@@ -2789,7 +2789,8 @@ local function noteCompanionHit(attacker, target, record)
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(target, topic)
     end
-    if gentle and hits >= 4 then SC.Commands.issue(record.id, "dismiss", nil, attacker) end
+    -- It waits for a moment when they can go, and they are gone once out of sight.
+    if gentle and hits >= 4 and SC.CompanionLife then SC.CompanionLife.sendAway(record.id, "player_hit") end
     return true
 end
 
