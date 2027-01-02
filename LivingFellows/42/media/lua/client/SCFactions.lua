@@ -3003,10 +3003,12 @@ function Factions.isFactionRecord(record)
         and groups[record.factionId] ~= nil
 end
 
-function Factions.affiliation(subject)
+-- detached: the subject is a record whose body the registry has let go of,
+-- as it does once somebody is dead.
+function Factions.affiliation(subject, detached)
     if subject == nil then return nil end
     local record = subject
-    if type(subject) ~= "table" or subject.id == nil or subject.actor == nil then
+    if type(subject) ~= "table" or subject.id == nil or subject.actor == nil and detached ~= true then
         local id = U().idOf(subject)
         record = id and SC.Registry.byId(id) or nil
     end

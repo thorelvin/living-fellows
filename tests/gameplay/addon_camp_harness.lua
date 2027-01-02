@@ -403,8 +403,12 @@ records[ids[3]] = nil
 check(G.status(P1).members[3].state == "left", "a prisoner who walked off reads left")
 
 -- Dale dies: the camp is destroyed.
-strangers.noteDeath(records[ids[1]])
-F.memberDied(records[ids[1]])
+do
+    local record = records[ids[1]]
+    record.actor, records[ids[1]] = nil, nil
+    strangers.noteDeath(record)
+    F.memberDied(record)
+end
 strangers.pulse()
 check(#died == 1 and died[1].id == ids[1] and died[1].source == "kin.a", "person.died for the add-on")
 check(#left == 2 and left[2].reason == "captured", "the second capture also sent person.left")

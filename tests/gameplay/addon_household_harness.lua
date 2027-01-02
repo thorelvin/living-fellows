@@ -818,8 +818,13 @@ do
 end
 
 -- A death: person.died, the member reads dead.
-strangers.noteDeath(records[ids[3]])
-F.memberDied(records[ids[3]])
+-- The registry has let go of the body and the record by now.
+do
+    local record = records[ids[3]]
+    record.actor, records[ids[3]] = nil, nil
+    strangers.noteDeath(record)
+    F.memberDied(record)
+end
 strangers.pulse()
 check(#died == 1 and died[1].id == ids[3] and died[1].source == "kin.a", "person.died for the add-on")
 check(G.status(P1).members[3].state == "dead", "a dead member reads dead")

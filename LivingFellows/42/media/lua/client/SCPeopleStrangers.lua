@@ -210,7 +210,7 @@ local function folkSource(record, group)
         return nil
     end
     if not group and SC.Factions and SC.Factions.affiliation then
-        local affiliation = SC.Factions.affiliation(record)
+        local affiliation = SC.Factions.affiliation(record, true)
         local member = affiliation and affiliation.member
         if not member or member.actorId ~= record.id or member.hibernated
             or member.departed or member.alive == false then return nil end
