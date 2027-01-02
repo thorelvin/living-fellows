@@ -126,7 +126,12 @@ end
 
 local function go(actor, square, sprint)
     if not square or not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "jogger_no_route" end
-    return SC.Navigation.request(actor, square, "run", { action = "faction_jogger", sprint = sprint, arrivalDistance = 1 })
+    -- On the game's own route the animation sets the pace, more than twice as
+    -- fast as our small steps.
+    -- continuousApproach: he never raises a weapon at a blind corner, which
+    -- would slow him to a walk.
+    return SC.Navigation.request(actor, square, "run", { action = "faction_jogger", sprint = sprint,
+        engineRoute = true, continuousApproach = true, arrivalDistance = 1 })
 end
 
 local function flee(actor, value, intent, current)

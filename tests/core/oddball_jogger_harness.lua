@@ -38,7 +38,7 @@ SC.Factions = { forceStanding = function(_, standing) group.standing = standing 
 SC.Idle = { place = function() return 0 end }
 local asked, shut = nil, {}
 SC.Navigation = { request = function(_, where, mode, intent)
-    asked = { where = where, mode = mode, sprint = intent.sprint } return not shut[where], shut[where] and "door" or "moving" end }
+    asked = { where = where, mode = mode, sprint = intent.sprint, engine = intent.engineRoute and intent.continuousApproach } return not shut[where], shut[where] and "door" or "moving" end }
 local Jogger = SC.OddballJogger
 local function tick(ms, zombies)
     clock = clock + ms local threats = {} for _, z in ipairs(zombies or {}) do threats[#threats + 1] = { actor = z } end
@@ -55,13 +55,13 @@ check(Jogger.canRecruit() == false and Jogger.avoidsZombieCombat() == true, "he 
 
 -- Laps: runs, never sprints, and stops to talk.
 check(select(2, tick(1000)) == "jogger_talks", "he stays to talk")
-player.x = 40 tick(1000) tick(7000) tick(1000) check(asked and asked.mode == "run" and not asked.sprint, "a lap is a run")
+player.x = 40 tick(1000) tick(7000) tick(1000) check(asked and asked.mode == "run" and not asked.sprint and asked.engine, "a lap is a run, on the game's own route")
 asked = nil
 
 -- A zombie far away is nothing. One at 12 metres is enough.
 local zombie = { x = -19.5, y = 0.5, z = 0 }
 check(tick(1000, { zombie }) == "jogger_lap", "far away is far away")
-zombie.x = -11.5 check(tick(1000, { zombie }) == "jogger_flee" and asked.sprint == true and heard("flee") == 1, "he sprints early")
+zombie.x = -11.5 check(tick(1000, { zombie }) == "jogger_flee" and asked.sprint == true and asked.engine and heard("flee") == 1, "he sprints early")
 check(asked.where:getRoom() == HOUSE, "into the house, out of sight")
 local spot = asked.where
 tick(500, { zombie }) check(asked.where == spot and heard("flee") == 1, "and sticks to it")
