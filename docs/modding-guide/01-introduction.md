@@ -11,6 +11,30 @@ In [Til Death Us Do Part](../../addons/examples/til-death-us-do-part) you take t
 
 Right-click Kate and choose **Check in with Kate** before you leave. When you come back, see what she noticed. If you want to discover the rest yourself, play before reading the walkthrough.
 
+## Choose an example to copy
+
+Living Fellows comes with 15 small add-ons. Each one works as it is, and the comments in the code say what every part does. Find the one closest to your idea, copy its folder and change the ID first. Two add-ons with the same ID can't run together.
+
+| Example | Level | What it shows | What to copy |
+| --- | --- | --- | --- |
+| [Voice Pack](../../addons/examples/voice-pack) | Easy | New lines for companions. No items, no menus. | The whole file. Change the ID and the lines. |
+| [Repair Supplies](../../addons/examples/repair-supplies-search) | Easy | One more thing a search expedition can look for. | The whole file. Change the label and the item types. |
+| [Event Logger](../../addons/examples/event-logger) | Easy | Events, a small repeated task and saved numbers. | The list of events and the save section. |
+| [Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) | Easy | A Strange Folk person in a garage who trades and can join. | The person, the lines and the trade. |
+| [Old Friends](../../addons/examples/old-friends) | Easy | Three people with a fixed home on the map. | One person and the position of the home. |
+| [The Last Nurse](../../addons/examples/the-last-nurse) | Easy | One survivor with one question before she joins. | The person and the lines. Rename the helper file and its function. |
+| [Steady Hand](../../addons/examples/steady-hand) | Medium | Offering an injured companion a lift or an arm. | Menu choices that come and go. |
+| [Perimeter Walk](../../addons/examples/perimeter-walk) | Medium | A camp job, a pastime and a count that is saved. | The plan with its steps, and the save section. |
+| [Field Serum](../../addons/examples/field-serum) | Medium | An item that helps at once and can go wrong later. | Taking an item without losing it, and a date kept across saves. |
+| [Hired Hand](../../addons/examples/hired-hand) | Medium | Someone who works for you for some days and leaves. | Bringing a person in once, and an agreement across saves. |
+| [The Courier](../../addons/examples/the-courier) | Medium | A small story from start to end with a notebook, a swap and a walk. | The saved stages. Read it before the longer stories. |
+| [The Turnoff](../../addons/examples/the-turnoff) | Hard | A scene with several lines, a walk together and a choice at the end. | `advance()`, which does one small thing for each stage. |
+| [Zombie Pen](../../addons/examples/zombie-pen) | Hard | Zombies that companions leave alone, and one they want first. | Going through many zombies a few at a time. |
+| [Hold the Doorway](../../addons/examples/hold-the-doorway) | Hard | A new order with its own behavior and timed action. | All three parts together. None of them works alone. |
+| [Til Death Us Do Part](../../addons/examples/til-death-us-do-part) | Hard | A story with its own start, house and people. | One idea at a time. Read The Courier and The Turnoff first. |
+
+For something smaller, start from a recipe: [a stranger to talk to](04-people.md#a-stranger-to-talk-to), or [a camp job that remembers](09-camp-work.md#a-camp-job-that-remembers).
+
 ## Write your first add-on
 
 An add-on is a separate Project Zomboid mod that uses Living Fellows. The API is the list of calls, data and events Living Fellows makes available to add-ons. Use it to write a conversation, build a story or give companions a new job.

@@ -8,7 +8,7 @@ local storage, logs, thoughts, speech, tasks = {}, {}, {}, {}, {}
 local owner = ({
     visitor = "yourname.wade", story = "yourname.ellen", conversation = "yourname.creek", scene = "yourname.gate",
     escort = "yourname.escort-nora", place = "yourname.pump", trade = "yourname.bandage-trade",
-    job = "yourname.corner", downtime = "yourname.whittle", household = "yourname.price-house",
+    job = "yourname.corner", rounds = "yourname.fence-check", downtime = "yourname.whittle", household = "yourname.price-house",
     notebook = "yourname.shed-note", mark = "yourname.pen-watch", recovery = "yourname.mabel",
 })[case]
 assert(owner, "known guide case")
@@ -171,7 +171,7 @@ end
 local plan, activity, campSnapshot, finished
 local base = { id = "camp", jobs = {}, core = { x = 10620, y = 9800, z = 0 } }
 Host.views.camp = function() return campSnapshot end
-if case == "job" then
+if case == "job" or case == "rounds" then
     SC.BaseLife.withinWorkReach = function() return true end
     Host.bindCampWork(SC.CampJobs, {
         active = function() return base end,
@@ -179,6 +179,8 @@ if case == "job" then
         bindAddonJobReset = function() return true end,
         enqueueJob = function(row) plan = row end,
         completeJob = function() finished = true; return true end,
+        releaseJob = function() return true end,
+        cancelJob = function() return true end,
     }, SC.WorkSteps)
 elseif case == "downtime" then
     Host.bindDowntime({ defineAddon = function(template) activity = template; return true end })
@@ -460,6 +462,33 @@ function run.job()
     assert(SC.CampJobs.definition(plan.type).update.method(first.actor, nil, plan))
     drain()
     assert(finished and logged("[Corner] Checked."), "camp job reports a finished walk")
+end
+
+function run.rounds()
+    ready()
+    campSnapshot = { id = base.id, active = true, outdoorWorkAllowed = true,
+        areas = { { x1 = 10620, y1 = 9800, x2 = 10630, y2 = 9810, z = 0 } } }
+    local clock = SC_TEST_CLOCK
+    local function round(outcome)
+        clock, plan = clock + 600000, nil
+        tasks["api.jobs"](clock)
+        if not plan then return nil end
+        local east = plan.target.x == 10630.5
+        plan.id, plan.reservedBy, base.jobs = "job:fixture", first.id, {}
+        SC.WorkSteps.run = function() return outcome end
+        SC.CampJobs.definition(plan.type).update.method(first.actor, nil, plan)
+        drain()
+        return true, east
+    end
+    local walked, east = round("completed")
+    assert(walked and not east and save().done == 1 and logged("[Fence] Round 1 of 5."), "the first round counts")
+    walked, east = round("cancelled")
+    assert(walked and east and save().done == 1, "a round that was called off does not, and the corner changed")
+    reload(storage.LF_AddonsV1)
+    walked, east = round("completed")
+    assert(walked and east and save().done == 2, "a load continues where they were")
+    for _ = 3, 5 do assert(round("completed")) end
+    assert(save().done == 5 and not round("completed"), "five rounds, then nothing more to plan")
 end
 
 function run.downtime()

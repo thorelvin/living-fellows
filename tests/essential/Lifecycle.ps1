@@ -263,7 +263,7 @@ $guideSetup = @(Get-ScGameplayFiles) + @(
     (Join-Path $ProjectRoot 'tests/api/modding_guide_examples.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_notes_harness.lua')) }
 foreach ($guide in @('visitor', 'story', 'conversation', 'scene', 'escort', 'place', 'trade',
-        'job', 'downtime', 'household', 'notebook', 'mark', 'recovery')) {
+        'job', 'rounds', 'downtime', 'household', 'notebook', 'mark', 'recovery')) {
     @{ Name = "modding-guide-$guide"; Files = $guideSetup + @(
         (Join-Path $Client 'SCApiTasks.lua'),
         (Join-Path $ProjectRoot 'tests/api/modding_guide_examples.lua'),

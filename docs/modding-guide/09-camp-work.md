@@ -50,6 +50,51 @@ if not ok then print("[Corner] " .. why) end
 
 The example picks the centre of the corner square at `x1, y1` in the first ground-floor camp area. With outdoor work allowed, an eligible worker can walk there and the console reports a finished check. Try it in an area with a clear corner inside work reach.
 
+## A camp job that remembers
+
+Someone walks to a corner of the camp and looks around, five rounds in all. The count is saved, so a load continues where they were. Only a finished round counts.
+
+```lua
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf, reason = API.addon {
+    id = "yourname.fence-check", name = "Fence Check", version = "1.0", api = "1.0",
+}
+if not lf then return print("[Fence] " .. tostring(reason)) end
+
+local ROUNDS = 5
+-- Saved with the world. The numbers here are only for a new world.
+local saved = assert(lf.save.data({ done = 0 }))
+
+local ok, why = lf.jobs.define {
+    name = "fence", label = "Check the fence", affinity = { guard = 9, generalist = 3 },
+    outdoor = true, limit = 1, intervalMs = 120000, retryMs = 120000,
+    plan = function(camp)
+        -- After the last round there is nothing left to plan.
+        if saved.done >= ROUNDS or not camp.active or not camp.outdoorWorkAllowed then return end
+        for _, area in ipairs(camp.areas) do
+            if area.z == 0 then
+                -- A different corner each round, so the saved number matters.
+                local east = saved.done % 2 == 1
+                return { target = { camp = camp.id }, steps = {
+                    { "move_to", x = (east and area.x2 or area.x1) + 0.5, y = area.y1 + 0.5, z = area.z },
+                    { "pose", "look_around", 3000 },
+                } }
+            end
+        end
+    end,
+    finish = function(_, outcome)
+        -- Called off or failed: the round wasn't walked, so it doesn't count.
+        if outcome ~= "completed" then return end
+        saved.done = saved.done + 1
+        print("[Fence] Round " .. saved.done .. " of " .. ROUNDS .. ".")
+    end,
+}
+if not ok then print("[Fence] " .. why) end
+```
+
+Change `ROUNDS` and the steps. To start over every day, save the day beside the count and set `done` to 0 when it changes.
+
 ## Offer a seat activity
 
 ```lua

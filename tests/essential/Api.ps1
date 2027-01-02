@@ -293,6 +293,7 @@ $guideFixtures = Join-Path $ProjectRoot 'tests/api/fixtures/guide'
 $guideCases = [ordered]@{
     'conversations' = 'dialogue=1 folk=0 groups=0 npcs=0 scenarios=0 quests=0'
     'placed-people' = 'dialogue=0 folk=1 groups=0 npcs=0 scenarios=0 quests=0'
+    'stranger-talk' = 'dialogue=0 folk=1 groups=0 npcs=0 scenarios=0 quests=0'
     'groups' = 'dialogue=0 folk=0 groups=1 npcs=0 scenarios=0 quests=0'
     'other-npcs' = 'dialogue=0 folk=0 groups=0 npcs=1 scenarios=0 quests=0'
     'story-starts' = 'dialogue=0 folk=0 groups=0 npcs=0 scenarios=1 quests=0'

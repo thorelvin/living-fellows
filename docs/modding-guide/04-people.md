@@ -29,6 +29,58 @@ List up to eight different items. Several can share a body location: both aprons
 
 Each item needs its own `ClothingItem` in its script. If one can't be drawn, the spawn returns `spawn_invalid` and its place in the list, such as `appearance.bodyVisuals[1]` for the first. The line in `console.txt` names the item and the cause. [What each line means](../api/people.md#draw-something-on-the-body).
 
+## A stranger to talk to
+
+Strange Folk are people the player comes across once in a world. Living Fellows finds the place, brings them in and saves where your story is. You write who they are and what they say. This one waits in a bedroom, answers a question and swaps one thing for another. After that he may join.
+
+```lua
+-- Save this as 42/media/lua/shared/YourNameWalt.lua in your add-on.
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf, reason = API.addon {
+    id = "yourname.walt", name = "Walt by the Window", version = "1.0", api = "1.0",
+}
+if not lf then return print("[Walt] " .. tostring(reason)) end
+
+-- The stage is saved for you: unmet, asked, then friend.
+local ok, why, field = lf.folk.define {
+    name = "walt",
+    identity = { forename = "Walt", surname = "Dempsey", gender = "male", personality = "cautious" },
+    appearance = { outfit = "Generic01" },
+    -- He can turn up in any bedroom. "post" means he stays where he is.
+    where = { rooms = { "bedroom" } }, moves = "post",
+    kit = { "Base.Pencil" },
+    -- "greet" is said when you meet. The other names are yours.
+    lines = {
+        greet = { "Keep your voice down. The street carries." },
+        why = { "My brother said he'd come by. That was nine days ago. You wouldn't have something to eat?" },
+        thanks = { "Peaches. He always hated peaches. Here, take my pencil. I've nobody left to write to." },
+    },
+    -- A choice is shown while available answers true.
+    menu = {
+        {
+            name = "why", label = "Ask who he's waiting for",
+            available = function(story) return story.stage == "unmet" end,
+            run = function() return { say = "why", stage = "asked" } end,
+        },
+        {
+            name = "food", label = "Give him canned peaches",
+            available = function(story) return story.stage == "asked" end,
+            -- Nothing is said or saved unless both items really change hands.
+            run = function()
+                return { say = "thanks", stage = "friend",
+                    ask = { "Base.CannedPeaches" }, give = { "Base.Pencil" } }
+            end,
+        },
+    },
+    -- He only considers joining you after that.
+    canRecruit = function(story) return story.stage == "friend" end,
+}
+if not ok then print("[Walt] " .. why .. " " .. tostring(field)) end
+```
+
+Start with the name, the lines and the two items. To add a question, add a line and a choice that looks at the stage. Strange Folk share their turns with the ones in the game, so it can take days before yours appears. To see him at once, run the game in debug mode and use [the add-on debug menu](15-testing.md#try-the-bench-and-debug-menu). The [Strange Folk page](../api/strange-folk.md) has the other places and ways to move.
+
 ## Bring in a visitor
 
 Write the person's name and any lines they say using the [writing rules](../api/style.md).

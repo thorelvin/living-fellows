@@ -579,6 +579,7 @@ def check_modding_guide_examples(project=PROJECT):
         for name in (
             "modding_guide_recipes.lua",
             "fixtures/definition-status/42/media/lua/shared/LFDefinitionTimingExamples.lua",
+            "fixtures/guide/stranger-talk/42/media/lua/shared/LFGuideStrangerTalk.lua",
         )
     )
     tested = (project / "tests/api/modding_guide_examples.lua").read_text(encoding="utf-8")
@@ -601,8 +602,8 @@ def check_modding_guide_examples(project=PROJECT):
                 raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
         count += len(blocks)
         published.extend(blocks)
-    if count != 27 or len(standalone) != 16 or any(published.count(code) != 1 for code in standalone):
-        raise ValueError("Expected 27 tested modding guide examples, including all 16 standalone files")
+    if count != 29 or len(standalone) != 17 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 29 tested modding guide examples, including all 17 standalone files")
 
 
 def check_home_walkthrough(project=PROJECT):
