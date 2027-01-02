@@ -415,6 +415,7 @@ local publicCatalog = {
         ["group.changed"] = true,
         ["group.gone"] = true,
         ["group.met"] = true,
+        ["health.changed"] = true,
         ["inventory.transferred"] = true,
         ["job.finished"] = true,
         ["job.started"] = true,

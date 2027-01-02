@@ -86,6 +86,10 @@ local hooks = {
         if fn then Lifecycle.on("timer.finished", "api", fn)
         else Lifecycle.off("timer.finished", "api") end
     end,
+    ["health.changed"] = function(fn)
+        if fn then Lifecycle.on("health.changed", "api", fn)
+        else Lifecycle.off("health.changed", "api") end
+    end,
     ["relationship.changed"] = function(fn)
         if fn then Lifecycle.on("relationship.changed", "api", fn)
         else Lifecycle.off("relationship.changed", "api") end
@@ -217,6 +221,12 @@ local function copyRelationship(source)
         or not SC.StableValue.isFinite(trust) or trust < 0 or trust > 100
         or not SC.StableValue.isFinite(bond) or bond < 0 or bond > 100 then return end
     return { id = source.id, trust = trust, bond = bond, tier = source.tier }
+end
+
+local healthBands = { fine = true, hurt = true, badly_hurt = true, critical = true }
+local function copyHealth(source)
+    if not id(source.id) or not healthBands[source.health] or not healthBands[source.previous] then return end
+    return { id = source.id, health = source.health, previous = source.previous }
 end
 
 local function addonSource(value)
@@ -457,6 +467,7 @@ local function copyPayload(name, source)
     if personEvents[name] then return copyPersonPayload(name, source) end
     if groupEvents[name] then return copyGroup(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
+    if name == "health.changed" then return copyHealth(source) end
     if name == "rescue.changed" then return copyRescue(source) end
     if name == "timer.finished" then
         if SC.StableValue.isAddonName(source.name) and SC.StableValue.isFinite(source.hoursLate)

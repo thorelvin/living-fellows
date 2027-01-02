@@ -48,6 +48,14 @@ Set `visitors` on a household to decide what happens when the player comes near.
 
 Aiming a weapon at the residents, stealing and violence still count against the player, also in an open house. Empty hands never count. A raised weapon counts once, and again if the player keeps it raised for another five seconds. Once a household turns hostile, the ordinary rules apply. An open house does not make the player a guest: only an agreement grants safe rest. The setting is read from the definition each time, so a later version of the add-on can change `warn`, `welcome` and `ignore` in an existing save. `attack` sets how the household feels when it is created. Bandit camps refuse the field.
 
+## Give the house a burglar alarm
+
+Set `alarm = true` on a household or a bandit camp, and its alarm goes off when the player comes inside without being invited. It needs API 1.2. The noise draws zombies, as any house alarm does.
+
+It rings once in a world, and only while the house has power. The people who live there never set it off, and neither does a guest, a household with `visitors = "welcome"` or `"ignore"`, or one that is `tolerated` or `trusted`. It is part of the definition, so a later version of your add-on can change it in an existing save.
+
+Set `alarm = false` for a house that is always quiet. Leave it out and a household is quiet too, while a camp keeps whatever alarm the game gave the building.
+
 ## Invite a visitor
 
 Once your household has formed, a story event, a letter or a conversation can grant the player a visit. The residents can be off screen. Check the result before telling the player they are welcome.

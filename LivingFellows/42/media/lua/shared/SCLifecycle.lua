@@ -79,6 +79,8 @@ Lifecycle.contracts = {
         senders = { "SCRuntime.runtime.start" } },
     ["relationship.changed"] = { kind = "notify", public = true, payload = { "id", "trust", "bond", "tier" },
         senders = { "SCLifecycle.Lifecycle.publishRelationship" } },
+    ["health.changed"] = { kind = "notify", public = true, payload = { "id", "health", "previous" },
+        senders = { "SCLifecycle.Lifecycle.publishHealth" } },
     -- audience "owner": only the add-on named by the sender's { owner } receives it.
     ["note.read"] = { kind = "notify", public = true, audience = "owner",
         payload = { "name", "gameHour" }, senders = { "SCLifecycle.Lifecycle.publishNoteRead" } },
@@ -262,6 +264,13 @@ end
 function Lifecycle.publishRelationship(id, trust, bond, tier)
     if Lifecycle.has("relationship.changed") then
         Lifecycle.notify("relationship.changed", { id = id, trust = trust, bond = bond, tier = tier })
+    end
+end
+
+-- SCCompanionView.pulseHealth: both values are public health bands.
+function Lifecycle.publishHealth(id, health, previous)
+    if Lifecycle.has("health.changed") then
+        Lifecycle.notify("health.changed", { id = id, health = health, previous = previous })
     end
 end
 

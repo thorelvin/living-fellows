@@ -19,7 +19,7 @@ SC.GroupDefinition = Definition
 local fields = {
     name = true, kind = true, label = true, members = true, where = true,
     protect = true, clear = true, firstDay = true, lastDay = true, spawn = true,
-    visitors = true,
+    visitors = true, alarm = true,
 }
 local memberFields = {
     dialogue = true, identity = true, appearance = true, kit = true, skills = true, weapon = true, relationship = true,
@@ -288,6 +288,7 @@ function Definition.copy(value, owner, textCopier)
     if value.spawn ~= nil and value.spawn ~= "manual" then return reject("spawn", "must be manual") end
     local manual = value.spawn == "manual"
     if manual and value.where ~= nil then return reject("where", "cannot be used with manual spawning") end
+    if value.alarm ~= nil and type(value.alarm) ~= "boolean" then return reject("alarm", "must be true or false") end
     if value.visitors ~= nil then
         if value.kind ~= HOUSEHOLD then return reject("visitors", "is only for a household") end
         local known = false
@@ -348,7 +349,7 @@ function Definition.copy(value, owner, textCopier)
         id = owner .. ":" .. value.name, owner = owner, name = value.name, kind = value.kind,
         label = label, members = members, placed = placed,
         manual = manual or nil, protect = manual and value.protect or nil, clear = manual and value.clear or nil,
-        firstDay = value.firstDay, lastDay = value.lastDay, visitors = value.visitors,
+        firstDay = value.firstDay, lastDay = value.lastDay, visitors = value.visitors, alarm = value.alarm,
     }
 end
 

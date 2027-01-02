@@ -244,7 +244,7 @@ def ai_guide():
         output.append(f"{name}: {note if len(note) <= 95 or not rows else ''}")
         output.extend(rows)
 
-    output.append("\n## Events, for lf.events.on(name, function(event) ... end)\n\nThe group.* events are since API 1.2.\n")
+    output.append("\n## Events, for lf.events.on(name, function(event) ... end)\n\nhealth.changed and the group.* events are since API 1.2.\n")
     for name, parts in entries(reference, "Events"):
         output.append(f"{name}: " + ", ".join(
             field.strip().replace(": ", ":", 1).replace("string, ", "")

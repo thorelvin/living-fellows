@@ -182,6 +182,20 @@ end
 
 The optional records survive saves. An older world can have a real splint without a known helper. Check for each record before using it. Keep your own story progress in `lf.save.data` so the same meal or treatment can’t trigger a reward twice.
 
+## Notice when somebody is hurt
+
+`health.changed` comes when a companion, or a person an add-on brought in, gets worse or better. It needs API 1.2. The words are the same as in `lf.companions.get(id).health`: `fine`, `hurt`, `badly_hurt` and `critical`.
+
+```lua
+lf.events.on("health.changed", function(event)
+    if event.health == "badly_hurt" and event.previous ~= "critical" then
+        lf.player.think("That looks bad.")
+    end
+end)
+```
+
+It can take a second or two. The state somebody has after a load is not an event, so read it once in `game.ready`. A death has its own events, `companion.died` and `person.died`.
+
 ## Offer help to an injured companion
 
 Let the player decide when to help. When the player asks about moving a companion, read `local status, reason = lf.people.rescueStatus(id)`. Use the stable companion ID from `lf.companions.list()` or `lf.people.find(key)`. Any active add-on can ask about assistance for a loaded recruit. The [injury reading](#read-a-starting-injury) stays private to the add-on that brought them in.

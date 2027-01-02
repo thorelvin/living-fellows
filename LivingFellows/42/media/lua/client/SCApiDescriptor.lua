@@ -1512,6 +1512,7 @@ local Descriptor = {
                 firstDay = "optional whole day from 0 to 1000000, default 0",
                 lastDay = "optional whole day from firstDay to 1000000",
                 visitors = "optional HouseholdVisitors, only for a household, default warn",
+                alarm = "since API 1.2, optional boolean, true for a live burglar alarm",
             },
         },
         GroupPlacement = {
@@ -2492,6 +2493,12 @@ local Descriptor = {
             placeholders = { }, trigger = "A companion starts studying a corpse." },
     },
     events = {
+        ["health.changed"] = {
+            added = "1.2",
+            payload = { "id", "health", "previous" },
+            fields = { id = "string, stable person ID", health = "HealthBand", previous = "HealthBand before the change" },
+            detail = "Reports that a companion, or a person an add-on brought in, got worse or better. Somebody who dies is reported by companion.died or person.died. Nothing is sent for the state a load starts with.",
+        },
         ["relationship.changed"] = {
             added = "1.0",
             payload = { "id", "trust", "bond", "tier" },

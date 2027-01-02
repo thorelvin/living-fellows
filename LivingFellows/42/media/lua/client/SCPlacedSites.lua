@@ -259,7 +259,7 @@ local function tryGroup(template, player, current)
     local what = WHAT[template.kind] or "placed household"
     local owner, manual = template.owner, template.manual == true
     -- Before they appear: the player may be in the house first.
-    if template.kind == "household" and not attempt.quiet then
+    if (template.kind == "household" or template.alarm ~= nil) and not attempt.quiet then
         attempt.quiet = true
         SC.Factions.quietHome(home)
     end

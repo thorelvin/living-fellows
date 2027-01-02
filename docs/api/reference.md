@@ -4418,6 +4418,7 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 
 **Fields**
 
+- `alarm` — since API 1.2, optional boolean, true for a live burglar alarm
 - `clear` — optional radius in metres from 1 to 30, requires where or manual spawning
 - `firstDay` — optional whole day from 0 to 1000000, default 0
 - `kind` — GroupKind
@@ -6820,6 +6821,24 @@ Reports once when nobody is left in the group. Read groups.get for what became o
 **Detail**
 
 Reports once when the player has come close enough for the household to notice, or a bandit camp has seen the player.
+
+### `health.changed`
+
+**Payload**
+
+- `id`
+- `health`
+- `previous`
+
+**Fields**
+
+- `health` — HealthBand
+- `id` — string, stable person ID
+- `previous` — HealthBand before the change
+
+**Detail**
+
+Reports that a companion, or a person an add-on brought in, got worse or better. Somebody who dies is reported by companion.died or person.died. Nothing is sent for the state a load starts with.
 
 ### `inventory.transferred`
 

@@ -217,6 +217,10 @@ for _, bad in ipairs({ { "household", "friendly" }, { "household", true }, { "ba
     local accepted, _, path = lf.groups.define({ name = "wrong", kind = bad[1], visitors = bad[2], members = { beverly } })
     check(not accepted and path == "visitors", "visitors refuses " .. tostring(bad[2]) .. " for " .. bad[1])
 end
+do
+    local accepted, _, path = lf.groups.define({ name = "wrong", kind = "household", alarm = "loud", members = { beverly } })
+    check(not accepted and path == "alarm", "alarm is true or false")
+end
 check(lf.groups.define({ name = "raiders", kind = "bandits", spawn = "manual", members = { beverly } }),
     "a bandit camp registers")
 SC.ApiHost.bindGroups(bind)
@@ -941,7 +945,7 @@ end
 local full = { version = 1, created = {} }
 for index = 1, 256 do
     full.created["kin.f:g" .. index] = { group = "faction-household-" .. index, day = index, cause = "trespass",
-        told = "hostile", met = true, gone = true }
+        told = "hostile", met = true, gone = true, rang = true }
 end
 check(G.restore(full) == true, "a ledger of 256 loads")
 local fullCopy = SC.StableValue.copyStrict(G.export(), { maxDepth = section.depth, maxEntries = section.entries })
@@ -1086,6 +1090,68 @@ local afterMurder = SC.StableValue.copyStrict(F.export(), { maxDepth = 16, maxEn
 check(F.restore(afterMurder) == true and F.group(group.id).standing == "Wary", "a forgiven murder loads")
 reloaded = F.group(group.id)
 G.tell()
+
+-- A live burglar alarm (API 1.2): once, for an uninvited player, with power.
+do
+    local template, bounds = G.template(P1), reloaded.house.bounds
+    local rings, grid, generator, outside = 0, true, false, { player.x, player.y }
+    local inX, inY = bounds.x1 + 1, bounds.y1 + 1
+    local square = U.gridSquare(inX, inY, 0)
+    local roomWas, gridWas, generatorWas = square.getRoom, square.hasGridPower, square.haveElectricity
+    square.getRoom = function() return { forceAlarm = function() rings = rings + 1 end } end
+    square.hasGridPower = function() return grid end
+    square.haveElectricity = function() return generator end
+    local accessWas, invited = SC.FactionContracts.hasAccess, false
+    SC.FactionContracts.hasAccess = function() return invited end
+    local function rang(expected, message)
+        G.tell()
+        check(rings == expected, message .. ": " .. rings)
+    end
+    F.forceStanding(reloaded.id, "Wary")
+    moveTo(inX + 0.5, inY + 0.5)
+    rang(0, "a definition without an alarm never rings")
+    template.alarm = false
+    rang(0, "nor does a quiet one")
+    template.alarm = true
+    moveTo(bounds.x1 - 1.5, inY + 0.5)
+    rang(0, "the yard is not the house")
+    moveTo(inX + 0.5, inY + 0.5)
+    grid = false
+    rang(0, "no power, no alarm")
+    grid, invited = true, true
+    rang(0, "a guest does not set it off")
+    invited = false
+    for _, kind in ipairs({ "welcome", "ignore" }) do
+        template.visitors = kind
+        rang(0, kind .. " means nobody minds the player")
+    end
+    template.visitors = nil
+    for _, standing in ipairs({ "Tolerated", "Trusted" }) do
+        F.forceStanding(reloaded.id, standing)
+        rang(0, standing .. ": a friend walks in")
+    end
+    F.forceStanding(reloaded.id, "Wary")
+    grid, generator = false, true
+    rang(1, "an uninvited player sets it off, on a generator too")
+    rang(1, "once")
+    check(ledger().rang == true, "the save knows it has rung")
+    local stored = G.export()
+    check(G.restore(stored) == true, "and loads")
+    rang(1, "no second time after a load")
+    stored.created[P1].rang = "yes"
+    check(G.restore(stored) == false, "a malformed one is refused")
+    stored.created[P1].rang = nil
+    check(G.restore(stored) == true, "an alarm that has not rung loads")
+    template.visitors = "welcome"
+    F.forceStanding(reloaded.id, "Hostile")
+    rang(2, "an enemy sets it off in any house")
+    template.alarm, template.visitors = nil, nil
+    square.getRoom, square.hasGridPower, square.haveElectricity = roomWas, gridWas, generatorWas
+    SC.FactionContracts.hasAccess = accessWas
+    F.settleStanding(reloaded, "Wary")
+    moveTo(outside[1], outside[2])
+    G.tell()
+end
 
 local randomIds = {}
 for index, entry in ipairs(F.group(randomGroup.id).members) do randomIds[index] = entry.actorId end

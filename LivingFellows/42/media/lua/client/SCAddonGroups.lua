@@ -19,7 +19,8 @@
 -- The once-per-world ledger is this module's save section (addonGroups):
 -- created[id] = { group = LF's group ID, day = world day, cause = why it
 -- turned hostile, told = the standing its add-on last heard ("new" before the
--- first event), met and gone = those events were told }. Everything else is
+-- first event), met and gone = those events were told, rang = their alarm has
+-- gone off }. Everything else is
 -- read from LF's group record. Rows stay flat: an older LF can load them.
 local SC = LivingFellows
 local Groups = {}
@@ -142,7 +143,7 @@ function Groups.binder(spawnRule)
             id = entry.id, owner = record.id, kind = kind, archetype = KINDS[kind].archetype,
             label = entry.label, setups = setups, placed = home, conversations = conversations,
             manual = entry.manual, protect = entry.protect, clear = entry.clear,
-            firstDay = entry.firstDay, lastDay = entry.lastDay, visitors = entry.visitors,
+            firstDay = entry.firstDay, lastDay = entry.lastDay, visitors = entry.visitors, alarm = entry.alarm,
             arms = kind == "bandits" and Groups.arms(setups) or nil,
         }
         templates[#templates + 1] = template
@@ -332,6 +333,8 @@ end
 function Groups.noteCreated(template, group)
     if not Groups.canRecord(template.id) then return false end
     state.created[template.id] = { group = group.id, day = worldDay(), told = "new" }
+    -- The game's own alarm goes off for anybody indoors, its residents too.
+    if template.alarm ~= nil and group.house and group.house.anchor then SC.Factions.quietHome(group.house.anchor) end
     return true
 end
 
@@ -560,6 +563,26 @@ function Groups.noteStanding(group, before, reason)
     end
 end
 
+-- A live burglar alarm (alarm = true). LF rings it itself, once, when the
+-- player is indoors unasked and the house has power. Guests, a household that
+-- minds no visitor and one that has come to like the player never ring it.
+local function ringAlarm(template, entry)
+    local group = SC.Factions.group(entry.group)
+    local bounds = group and group.house and group.house.bounds
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    if not player or type(bounds) ~= "table" or group.standing ~= "Wary" and group.standing ~= "Hostile" then return end
+    local x, y, z = U().position(player)
+    if not x or x < bounds.x1 or x > bounds.x2 or y < bounds.y1 or y > bounds.y2 or not z or z < 0 then return end
+    local visitors = Groups.visitors(group)
+    if group.standing ~= "Hostile" and (visitors == "welcome" or visitors == "ignore") then return end
+    if SC.FactionContracts and SC.FactionContracts.hasAccess(group, player) == true then return end
+    local square = U().gridSquare(math.floor(x), math.floor(y), math.floor(z))
+    local room = square and U().call(square, "getRoom")
+    if not room or U().call(square, "hasGridPower") ~= true and U().call(square, "haveElectricity") ~= true then return end
+    local _, rang = U().call(room, "forceAlarm")
+    if rang == true then entry.rang = true end
+end
+
 -- Tell each add-on what has happened to its own groups since it last heard:
 -- group.appeared, group.met, group.changed and group.gone. What was told is
 -- saved, so a load repeats nothing, and an add-on that was away hears the
@@ -571,6 +594,7 @@ function Groups.tell()
         if entry and (not ownerPresent or ownerPresent(template.owner)) then
             local status = Groups.status(template.id)
             local standing, ended = status.standing, status.state ~= "active"
+            if template.alarm == true and not entry.rang and not ended then ringAlarm(template, entry) end
             if not entry.told then
                 entry.told, entry.met, entry.gone = standing, status.discovered or nil, ended or nil
             elseif not entry.gone then
@@ -715,7 +739,7 @@ for _, word in pairs(STANDINGS) do TOLD[word] = true end
 
 local function copyEntry(entry)
     return { group = entry.group, day = entry.day, cause = entry.cause, told = entry.told,
-        met = entry.met, gone = entry.gone }
+        met = entry.met, gone = entry.gone, rang = entry.rang }
 end
 
 function Groups.export()
@@ -735,6 +759,7 @@ local function validEntry(id, entry)
         and (entry.cause == nil or CAUSE_WORDS[entry.cause] == true)
         and (entry.told == nil or TOLD[entry.told] == true)
         and (entry.met == nil or entry.met == true) and (entry.gone == nil or entry.gone == true)
+        and (entry.rang == nil or entry.rang == true)
 end
 
 function Groups.restore(document)

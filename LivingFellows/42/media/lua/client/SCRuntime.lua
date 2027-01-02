@@ -1400,6 +1400,7 @@ local function registerTasks()
                 if SC.ExternalNpcs then guard("external-npcs", nil, SC.ExternalNpcs.pulse, current) end
                 if SC.CompanionLife then guard("companion-life", nil, SC.CompanionLife.pulse, player(), current) end
                 if SC.PeopleStrangers then guard("people", nil, SC.PeopleStrangers.pulse) end
+                if SC.CompanionView then guard("people-health", nil, SC.CompanionView.pulseHealth, current) end
                 if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
                 if SC.PowerNight then guard("power-night", nil, SC.PowerNight.pulse) end
                 if SC.Broadcast then guard("last-broadcast", nil, SC.Broadcast.pulse, player(), current) end

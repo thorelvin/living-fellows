@@ -147,6 +147,7 @@ faceThisObject	jar
 findCraftSurface	jar
 findWindow	jar
 flagForHotSave	jar
+forceAlarm	jar
 forceCancel	vanilla-lua
 forceOpen	jar
 get	jar

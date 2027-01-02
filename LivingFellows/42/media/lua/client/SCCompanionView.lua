@@ -153,6 +153,43 @@ local function healthBand(health)
     return "critical"
 end
 
+-- health.changed: a companion or an add-on's own person moved to another health
+-- band and stayed there for two looks, so a value on the edge tells nothing.
+-- The first look at somebody is silent. Somebody away keeps the band last seen.
+local HEALTH_LOOK_MS = 1000
+local healthSeen, healthLookedAt
+
+function View.pulseHealth(current)
+    local lifecycle, registry, strangers = SC.Lifecycle, SC.Registry, SC.PeopleStrangers
+    if not lifecycle.has("health.changed") then
+        healthSeen, healthLookedAt = nil, nil
+        return
+    end
+    if healthLookedAt and current >= healthLookedAt and current - healthLookedAt < HEALTH_LOOK_MS then return end
+    healthLookedAt = current
+    local before, now = healthSeen or {}, {}
+    healthSeen = now
+    for _, record in ipairs(registry.snapshot()) do
+        local row = before[record.id]
+        if record.recruited == true or strangers and strangers.source(record) then
+            local actor = record.actor
+            local damage = actor and not SC.GameplayUtil.isDead(actor) and SC.Call.value(actor, "getBodyDamage")
+            local band = damage and healthBand(SC.Call.value(damage, "getHealth"))
+            if band and not row then
+                row = { told = band }
+            elseif band and band == row.told then
+                row.next = nil
+            elseif band and band ~= row.next then
+                row.next = band
+            elseif band then
+                lifecycle.publishHealth(record.id, band, row.told)
+                row.told, row.next = band, nil
+            end
+            now[record.id] = row
+        end
+    end
+end
+
 local function coordinate(actor, method)
     local ok, value = SC.Call.method(actor, method)
     if ok and type(value) == "number" and value == value

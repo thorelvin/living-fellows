@@ -109,4 +109,55 @@ local clearRequest = { how = "appear", identity = { gender = "female" }, clear =
 check(new.people.spawn(clearRequest) == 77 and captured.clear == 12, "a 1.0 request passes its clear on")
 SC.People = priorPeople
 
+-- health.changed (API 1.2): one event for each lasting change of band.
+local bands, health, dead = {}, 95, false
+local function look(...)
+    bands = {}
+    for _, value in ipairs({ ... }) do
+        health, now = value, now + 1
+        SC.CompanionView.pulseHealth(now * 1000)
+    end
+    drain()
+    return table.concat(bands, "|")
+end
+local snapshot, deadWas = SC.Registry.snapshot, SC.GameplayUtil.isDead
+local people = { record }
+SC.Registry.snapshot = function() return people end
+SC.GameplayUtil.isDead = function(target) return target == actor and dead end
+function actor:getBodyDamage() return { getHealth = function() return health end } end
+check(look(95, 20, 20) == "", "nobody listening: nothing is watched")
+check(new.events.on("health.changed", function(data)
+    bands[#bands + 1] = data.id .. " " .. data.previous .. ">" .. data.health
+end), "an add-on can listen to health.changed")
+check(look(20, 20, 20) == "", "the first look is silent")
+check(look(95, 95, 95, 95) == "sc-rel-api critical>fine", "a recovery is told once")
+check(look(89, 91, 89, 91, 89) == "", "a value on the edge tells nothing")
+check(look(70, 70) == "sc-rel-api fine>hurt" and look(40, 40) == "sc-rel-api hurt>badly_hurt"
+    and look(10, 10) == "sc-rel-api badly_hurt>critical", "each band is told")
+SC.CompanionView.pulseHealth(now * 1000 + 500)
+health = 95
+SC.CompanionView.pulseHealth(now * 1000 + 600)
+SC.CompanionView.pulseHealth(now * 1000 + 700)
+drain()
+check(#bands == 1, "two looks are a second apart")
+dead = true
+check(look(95, 95) == "", "a death is not a health change")
+dead = false
+record.actor = nil
+check(look(95, 95) == "", "nobody can see somebody who is away")
+record.actor = actor
+check(look(95, 95) == "sc-rel-api critical>fine", "and the change is told when they are back")
+record.recruited = false
+check(look(10, 10, 10) == "", "somebody else's stranger is not watched")
+local sourceWas = SC.PeopleStrangers
+SC.PeopleStrangers = { source = function() return "rel.new" end }
+check(look(95, 95, 10, 10) == "sc-rel-api fine>critical", "an add-on's own person is")
+SC.PeopleStrangers, record.recruited = sourceWas, true
+bands = {}
+SC.Lifecycle.notify("health.changed", { id = record.id, health = "poorly", previous = "fine" })
+SC.Lifecycle.notify("health.changed", { id = "bad", health = "hurt", previous = "fine" })
+drain()
+check(#bands == 0 and new.events.off("health.changed"), "malformed health payloads are dropped")
+SC.Registry.snapshot, SC.GameplayUtil.isDead = snapshot, deadWas
+
 SC_TEST_REPORT = "API_RELATIONSHIP_PASS checks=" .. checks

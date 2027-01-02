@@ -142,7 +142,7 @@ B.eventOrder = {
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
     "place.entered", "place.left", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
     "scenario.started", "quest.dropped", "timer.finished", "rescue.changed",
-    "group.appeared", "group.met", "group.changed", "group.gone",
+    "group.appeared", "group.met", "group.changed", "group.gone", "health.changed",
 }
 B.eventSpec = {
     ["game.ready"] = { need = { firstLoad = F, worldAgeHours = N },
@@ -208,6 +208,8 @@ B.eventSpec = {
         hint = "In More > Notebook, let the spare bench note go." },
     ["timer.finished"] = { need = { name = S, hoursLate = N },
         hint = "The bench alarm rings after one game minute." },
+    ["health.changed"] = { need = { id = S, health = S, previous = S },
+        hint = "Comes when a companion gets worse or better." },
     ["group.appeared"] = { need = { name = S, kind = S, standing = S },
         hint = "Comes once when a bench household or camp appears in the world." },
     ["group.met"] = { need = { name = S, kind = S, standing = S },

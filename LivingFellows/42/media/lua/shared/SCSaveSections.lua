@@ -75,7 +75,7 @@ local catalog = {
     { ownerKey = "PlaceProtection", field = "doorProtection", depth = 6, entries = 40960,
         diagnostic = "door-protection", resetWhenAbsent = true },
     -- Which add-on groups have appeared (lf.groups.define).
-    { ownerKey = "AddonGroups", field = "addonGroups", depth = 3, entries = 2048,
+    { ownerKey = "AddonGroups", field = "addonGroups", depth = 3, entries = 3072,
         diagnostic = "addon-groups", resetWhenAbsent = true },
 }
 

@@ -299,9 +299,15 @@ check(not made and why == "bandit_camp_cap_reached", "LF's camp is at the limit"
 SC.Scenarios = { blocks = function() return true end }
 -- Placed ---------------------------------------------------------------------
 
+-- The game's own alarm goes off for residents too, so a camp that says anything
+-- about an alarm gets a quiet house before they arrive and again as they do.
+local quieted, quietWas = 0, F.quietHome
+F.quietHome = function() quieted = quieted + 1 end
+G.template(P1).alarm = true
 moveTo(190.5, 190.5)
 seen[key(203, 202, 0)] = true
 P.pulse(player, clock)
+check(quieted == 1, "a camp with an alarm gets a quiet house first: " .. quieted)
 check(#clears == 1 and clears[1].radius == 6 and P.waitingReason(P1) == "clearing", "the clear runs first")
 clearDone = true
 tick(1000)
@@ -310,6 +316,8 @@ local group
 for _, entry in ipairs(F.list(false)) do
     if type(entry.addon) == "table" and entry.addon.id == P1 then group = entry end
 end
+check(quieted == 2, "and again when it appears: " .. quieted)
+G.template(P1).alarm, F.quietHome = nil, quietWas
 check(group ~= nil and lastReport(P1).message == "placed camp appeared",
     "the placed camp appears though LF's camp is at the limit (outside it)")
 check(group.archetype == "bandit_camp" and group.name == "The Rail Gang" and group.standing == "Hostile"

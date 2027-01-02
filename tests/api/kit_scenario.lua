@@ -265,6 +265,7 @@ local lifecycleSamples = {
         source = "example.kit", outcome = "spawned", id = "sc-kit-person" },
     ["person.left"] = { id = "sc-kit-person", source = "example.kit", reason = "addon_missing", at = SC_TEST_CLOCK },
     ["person.died"] = { id = "sc-kit-person", source = "example.kit", at = SC_TEST_CLOCK },
+    ["health.changed"] = { id = "sc-kit-companion", health = "badly_hurt", previous = "hurt" },
     ["relationship.changed"] = { id = "sc-kit-companion", trust = 10, bond = 10, tier = "ally" },
     ["rescue.changed"] = { id = "sc-kit-companion", action = "carry", state = "declined" },
     ["inventory.transferred"] = { id = "sc-kit-companion", receipt = "kit", toPerson = {}, toPlayer = { "Base.Bandage" } },
