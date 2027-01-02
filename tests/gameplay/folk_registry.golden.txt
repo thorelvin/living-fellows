@@ -149,8 +149,8 @@ debug|s:hitchhiker_ruth_ann|s:outdoors|~|true|s:fixture:hitchhiker_ruth_ann|{s:f
 debug|s:hitchhiker_ruth_ann|s:room|s:fixture_unmatched|true|s:fixture:hitchhiker_ruth_ann|{s:forced=true,s:id=s:hitchhiker_ruth_ann,s:site={s:args={n:1=s:square,n:2=s:player,n:3=true,n:4=true,s:n=n:4},s:route=s:siteForEbb}}
 debug|s:jedediah_cattle_drive|s:outdoors|~|false|s:no_eligible_loaded_site|~
 debug|s:jedediah_cattle_drive|s:room|s:barn|true|s:fixture:jedediah_cattle_drive|{s:forced=true,s:id=s:jedediah_cattle_drive,s:site={s:args={n:1=s:square,n:2=s:player,n:3=s:definition,n:4=s:barn,n:5=true,s:n=n:5},s:route=s:siteForResident}}
-debug|s:jogger_denny_ruckle|s:outdoors|~|true|s:fixture:jogger_denny_ruckle|{s:forced=true,s:id=s:jogger_denny_ruckle,s:site={s:args={n:1=s:square,n:2=s:player,n:3=true,n:4=true,s:n=n:4},s:route=s:siteForEbb}}
-debug|s:jogger_denny_ruckle|s:room|s:fixture_unmatched|true|s:fixture:jogger_denny_ruckle|{s:forced=true,s:id=s:jogger_denny_ruckle,s:site={s:args={n:1=s:square,n:2=s:player,n:3=true,n:4=true,s:n=n:4},s:route=s:siteForEbb}}
+debug|s:jogger_denny_ruckle|s:outdoors|~|true|s:fixture:jogger_denny_ruckle|{s:forced=true,s:id=s:jogger_denny_ruckle,s:site={s:args={n:1=s:square,n:2=s:player,n:3=true,s:n=n:3},s:route=s:siteForStreet}}
+debug|s:jogger_denny_ruckle|s:room|s:fixture_unmatched|true|s:fixture:jogger_denny_ruckle|{s:forced=true,s:id=s:jogger_denny_ruckle,s:site={s:args={n:1=s:square,n:2=s:player,n:3=true,s:n=n:3},s:route=s:siteForStreet}}
 debug|s:knight_sir_dwight|s:outdoors|~|true|s:fixture:knight_sir_dwight|{s:forced=true,s:id=s:knight_sir_dwight,s:site={s:args={n:1=s:square,n:2=s:player,n:3=n:1,n:4=true,s:n=n:4},s:route=s:siteForKnight}}
 debug|s:knight_sir_dwight|s:room|s:fixture_unmatched|true|s:fixture:knight_sir_dwight|{s:forced=true,s:id=s:knight_sir_dwight,s:site={s:args={n:1=s:square,n:2=s:player,n:3=n:1,n:4=true,s:n=n:4},s:route=s:siteForKnight}}
 debug|s:knox_defense_league|s:outdoors|~|true|s:fixture:knox_defense_league|{s:forced=true,s:id=s:knox_defense_league,s:site={s:args={n:1=s:square,n:2=s:player,n:3=true,s:n=n:3},s:route=s:siteForDefenseLeague}}
@@ -282,7 +282,7 @@ hooks|s:gunshop_cecil_haskins|s:OddballCecil|s:1010110000100001010
 hooks|s:gut_cloaked_red|s:OddballRed|s:1010110000100001111
 hooks|s:hitchhiker_ruth_ann|s:OddballHitchhiker|s:0110100000100001011
 hooks|s:jedediah_cattle_drive|s:OddballJedediah|s:1010110000100001100
-hooks|s:jogger_denny_ruckle|s:OddballJogger|s:1110110000000001010
+hooks|s:jogger_denny_ruckle|s:OddballJogger|s:1110110000100001010
 hooks|s:knight_sir_dwight|s:OddballDwight|s:1010110000100101010
 hooks|s:knox_defense_league|s:OddballDefenseLeague|s:1010110000100001010
 hooks|s:loretta_ten_and_two|s:OddballLoretta|s:1111110000100101111
@@ -991,7 +991,7 @@ site-ambient|s:gunshop_cecil_haskins|s:default|s:gunstore|{s:kind=s:siteForResid
 site-ambient|s:gut_cloaked_red|s:default|false|{s:kind=s:siteForRed}|{n:1={n:1=s:siteForRed,n:2={n:1=s:sample,n:2=s:player}}}
 site-ambient|s:hitchhiker_ruth_ann|s:default|false|{s:kind=s:siteForEbb}|{n:1={n:1=s:siteForEbb,n:2={n:1=s:sample,n:2=s:player}}}
 site-ambient|s:jedediah_cattle_drive|s:default|s:barn|{s:kind=s:siteForResident}|{n:1={n:1=s:siteForResident,n:2={n:1=s:sample,n:2=s:player,n:3=s:jedediah_cattle_drive,n:4=s:barn}}}
-site-ambient|s:jogger_denny_ruckle|s:default|false|{s:kind=s:siteForEbb}|{n:1={n:1=s:siteForEbb,n:2={n:1=s:sample,n:2=s:player,n:3=false,n:4=true}}}
+site-ambient|s:jogger_denny_ruckle|s:default|false|{s:kind=s:siteForStreet}|{n:1={n:1=s:siteForStreet,n:2={n:1=s:sample,n:2=s:player,n:3=false}}}
 site-ambient|s:knight_sir_dwight|s:default|false|{s:kind=s:siteForKnight}|{n:1={n:1=s:siteForKnight,n:2={n:1=s:sample,n:2=s:player,n:3=n:1,n:4=false}}}
 site-ambient|s:knox_defense_league|s:default|false|{s:kind=s:siteForDefenseLeague}|{n:1={n:1=s:siteForDefenseLeague,n:2={n:1=s:sample,n:2=s:player}}}
 site-ambient|s:loretta_ten_and_two|s:default|false|false|{}

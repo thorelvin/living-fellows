@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- Denny Ruckle went out for his morning run in July and never stopped. He is
--- very fit, never fights, sprints from every zombie and hides where he can.
+-- very fit, never looks for a fight, sprints from every zombie and hides where he can.
 -- Zombies chase him as always: he only gets out of their sight.
 
 local SC = LivingFellows
@@ -8,10 +8,13 @@ SC.OddballJogger = SC.OddballJogger or {}
 local Jogger = SC.OddballJogger
 local ID = "jogger_denny_ruckle"
 local BOTTLE = "Base.WaterBottle"
+local FIT = { { id = "Fitness", level = 10 }, { id = "Sprinting", level = 10 } }
 local GIFTS = { "Base.Whistle", "Base.GranolaBar" }
 -- He starts to run early, and comes out again when it has been quiet a while.
-local AFRAID, CAUGHT, CALM_MS = 14, 4, 30000
-local SEARCH_MS, GIVE_UP_MS, LAP_MS = 1500, 9000, 20000
+local AFRAID, CAUGHT, CALM_MS = 14, 6, 30000
+local GIVE_UP_MS, LAP_MS = 9000, 20000
+-- Standing still this long on the way means: no way through, take another.
+local STUCK_MS, LAP_STUCK_MS = 1600, 3500
 
 -- Where each one runs or hides. Only for this session: after a load he looks
 -- around and decides again.
@@ -44,6 +47,17 @@ end
 
 local function bottleOf(player)
     return SC.OddballKit.itemWhere(player, function(kind) return kind == BOTTLE end, 160, 8)
+end
+
+-- Nobody is fitter. Only the first time: after that his save remembers it.
+function Jogger.onSpawn(group, actor)
+    local value = story(group)
+    if not value or not actor then return false, "jogger_unavailable" end
+    if value.fit == true then return true, "jogger_ready" end
+    local fit, reason = SC.Persistence.applySkills(actor, FIT)
+    if fit ~= true then return false, reason or "jogger_skills_unavailable" end
+    value.fit = true
+    return true, "jogger_ready"
 end
 
 function Jogger.pulse(group, player, current)
@@ -91,6 +105,14 @@ function Jogger.intentFor(actor, player, snapshot, group)
     return { mode = "jogger_lap", priority = 40 }
 end
 
+-- Does the straight way from (x, y) to (tx, ty) go within two metres of them?
+local function passes(x, y, tx, ty, zx, zy)
+    local wayX, wayY = tx - x, ty - y
+    local share = ((zx - x) * wayX + (zy - y) * wayY) / math.max(1, wayX * wayX + wayY * wayY)
+    share = math.max(0, math.min(1, share))
+    return (x + wayX * share - zx) ^ 2 + (y + wayY * share - zy) ^ 2 < 4
+end
+
 -- A spot to hide: away from every zombie, better inside another room than
 -- theirs, better with a wall behind him.
 local function hidingSpot(actor, threats, tried)
@@ -107,21 +129,33 @@ local function hidingSpot(actor, threats, tried)
             local angle = step * math.pi / 8
             local sx, sy = x + math.floor(math.cos(angle) * radius + 0.5), y + math.floor(math.sin(angle) * radius + 0.5)
             local square = U().gridSquare(sx, sy, z)
-            if square and not tried[sx .. "," .. sy] and U().isSquareFree(square) then
-                local score, room = -radius * 0.3, select(1, U().call(square, "getRoom"))
+            local room = square and select(1, U().call(square, "getRoom"))
+            if square and not tried[sx .. "," .. sy] and not (room and tried[room]) and U().isSquareFree(square) then
+                local score = -radius * 0.3
                 if room and not rooms[room] then score = score + 12 end
                 score = score + (SC.Idle and SC.Idle.place(square, false) or 0) * 0.5
                 for index = 1, math.min(#threats, 6) do
                     local zx, zy = U().position(threats[index])
                     local gap = zx and math.sqrt((sx - zx) ^ 2 + (sy - zy) ^ 2) or 0
                     score = score + math.min(gap, 16) * 0.8
-                    if gap < 6 then score = score - 20 end
+                    if gap < CAUGHT + 1 then score = score - 20 end
+                    if zx and passes(x, y, sx, sy, zx, zy) then score = score - 25 end
                 end
                 if score > bestScore then best, bestScore = square, score end
             end
         end
     end
     return best
+end
+
+-- Has he stood on the same half metre for that long?
+local function stuck(actor, state, current, limit)
+    local x, y = U().position(actor)
+    if not x then return false end
+    if not state.fromX or (x - state.fromX) ^ 2 + (y - state.fromY) ^ 2 > 0.25 then
+        state.fromX, state.fromY, state.fromAt = x, y, current
+    end
+    return current - state.fromAt >= limit
 end
 
 local function go(actor, square, sprint)
@@ -153,18 +187,23 @@ local function flee(actor, value, intent, current)
         end
         return true, "jogger_hidden"
     end
-    if (not state.spot or there or current - state.since > GIVE_UP_MS) and current >= (state.searchAt or 0) then
+    local blocked = state.spot and not there
+        and (state.refused or stuck(actor, state, current, STUCK_MS) or current - state.since > GIVE_UP_MS)
+    if not state.spot or there or blocked then
         if state.spot then
             local sx, sy = U().position(state.spot)
             if sx then state.tried[math.floor(sx) .. "," .. math.floor(sy)] = true end
+            -- No way into that room: none of its other squares either.
+            local room = blocked and select(1, U().call(state.spot, "getRoom"))
+            if room then state.tried[room] = true end
         end
-        state.hidden, state.searchAt = nil, current + SEARCH_MS
+        state.hidden, state.refused, state.fromX = nil, nil, nil
         state.spot, state.since = hidingSpot(actor, intent.threats, state.tried), current
         if not state.spot then state.tried = {} end
+        stuck(actor, state, current, STUCK_MS) -- the clock starts now
     end
     local accepted, reason = go(actor, state.spot, true)
-    -- A door that won't open: take the next spot at once.
-    if state.spot and accepted ~= true and reason ~= "arrived" then state.since = -math.huge end
+    state.refused = state.spot ~= nil and accepted ~= true and reason ~= "arrived" or nil
     return true, "jogger_runs"
 end
 
@@ -188,10 +227,20 @@ local function lap(actor, player, value, current)
     value.homeX, value.homeY = value.homeX or math.floor(x), value.homeY or math.floor(y)
     local state = running[actor] or { lapAt = current + 6000 }
     running[actor] = state
-    if player and U().distance(actor, player) <= 5 then return false, "jogger_talks" end
+    -- He really stops for someone who comes up to him, and stays until they go.
+    if player and U().distance(actor, player) <= (state.talking and 8 or 5) then
+        if state.lap then
+            SC.Navigation.cancel(actor, "jogger_talks")
+            U().stop(actor)
+        end
+        state.talking, state.lap, state.lapAt = true, nil, current + 2000
+        return false, "jogger_talks"
+    end
+    state.talking = nil
     if state.lap then
-        if U().distance(actor, state.lap) <= 2 or current - state.lapFrom > LAP_MS then
-            state.lap, state.lapAt = nil, current + 3000
+        if U().distance(actor, state.lap) <= 2 or current - state.lapFrom > LAP_MS
+            or stuck(actor, state, current, LAP_STUCK_MS) then
+            state.lap, state.lapAt, state.fromX = nil, current + 3000, nil
         else
             go(actor, state.lap, false)
             return true, "jogger_laps"
@@ -202,7 +251,7 @@ local function lap(actor, player, value, current)
     local angle = state.corner * math.pi / 4
     local square = U().gridSquare(value.homeX + math.floor(math.cos(angle) * 11), value.homeY + math.floor(math.sin(angle) * 11), math.floor(z or 0))
     if square and U().isSquareFree(square) and select(1, U().call(square, "getRoom")) == nil then
-        state.lap, state.lapFrom = square, current
+        state.lap, state.lapFrom, state.fromX = square, current, nil
         go(actor, square, false)
         return true, "jogger_laps"
     end

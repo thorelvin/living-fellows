@@ -1281,7 +1281,8 @@ local function applyAppearanceDetails(actor, identity, restored, clothingStyles)
     end
     local gore = math.max(0, math.min(1, tonumber(identity.gore) or 0))
     local dirt = math.max(0, math.min(1, tonumber(identity.dirt) or 0))
-    if gore > 0 or dirt > 0 then
+    local holes = math.max(0, math.min(1, tonumber(identity.holes) or 0))
+    if gore > 0 or dirt > 0 or holes > 0 then
         local enum = type(_G) == "table" and rawget(_G, "BloodBodyPartType") or nil
         local maxOk, maximum = false, nil
         if enum then maxOk, maximum = pcall(function() return enum.MAX end) end
@@ -1298,6 +1299,12 @@ local function applyAppearanceDetails(actor, identity, restored, clothingStyles)
                     end
                     if (seed + index * 53) % 100 < dirt * 100 then
                         local ok = invoke(actor, "addDirt", part, nil, false)
+                        changed = changed or ok
+                    end
+                    -- Torn clothes: the same share of body parts, the same
+                    -- ones every time for the same seed.
+                    if (seed + index * 41) % 100 < holes * 100 then
+                        local ok = invoke(actor, "addHole", part)
                         changed = changed or ok
                     end
                 end
@@ -2137,6 +2144,8 @@ function actorService.ownershipSnapshot()
         cleanupDetails = cleanupDetails,
     }
 end
+
+actorService._appearanceForTests = applyAppearanceDetails
 
 function actorService._setProviderForTests(provider)
     if type(provider) ~= "table" or provider.testOnly ~= true then

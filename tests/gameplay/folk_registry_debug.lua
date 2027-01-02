@@ -4,7 +4,7 @@ local SC = LivingFellows
 
 registry.capture("isResidentRoom")
 local routes = "siteForDefenseLeague siteForRadioVan siteForForestSoldier siteForKnight "
-    .. "siteForRoyce siteForMose siteForVisitors siteForRivals siteForEbb siteForBigChris "
+    .. "siteForRoyce siteForMose siteForVisitors siteForRivals siteForEbb siteForStreet siteForBigChris "
     .. "outdoorSiteFor siteForFan siteForRed siteForResident"
 registry.wrap(routes .. " createAuthoredGroup")
 

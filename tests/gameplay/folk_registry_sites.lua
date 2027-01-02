@@ -4,7 +4,7 @@ local R = SC_TEST_FOLK_REGISTRY
 local siteHelpers = "siteForResident bedriddenSite smokerSite survivalistSite churchUnderSiege coopIn nearbyTruck "
     .. "otherRoomTile partyOpening rabbitSpawns shopWindowToOutside shopDoorToOutside streetPostsBeyond feudPositions "
     .. "configureResident siteForDefenseLeague siteForRadioVan siteForForestSoldier siteForKnight siteForRoyce siteForMose "
-    .. "siteForVisitors siteForRivals siteForEbb siteForBigChris siteForRed"
+    .. "siteForVisitors siteForRivals siteForEbb siteForStreet siteForBigChris siteForRed"
 
 R.capture("isResidentRoom siteForResident ambientSiteFor")
 R.wrap(siteHelpers)

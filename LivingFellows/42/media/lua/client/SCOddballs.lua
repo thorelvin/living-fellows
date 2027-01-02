@@ -866,13 +866,12 @@ local definitions = {
         kit = { items = { "Base.Lighter" } },
         module = "OddballFirecracker" },
     { id = "jogger_denny_ruckle", name = "Denny Ruckle",
-        debugSpawn = "roadside",
-        site = "ebb_anytime_roadside",
+        site = "home_street",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = false, firstEligibleOffsetDays = 3,
         identity = { forename = "Denny", surname = "Ruckle",
             gender = "male", outfit = "FitnessInstructor",
-            extras = { "Base.Hat_Sweatband" }, gore = 0.15, dirt = 0.5,
+            extras = { "Base.Hat_Sweatband" }, gore = 0.15, dirt = 0.5, holes = 0.5,
             visualSeed = 3100251 },
         kit = { items = { "Base.WaterBottle", "Base.Whistle", "Base.GranolaBar",
             "Base.GranolaBar", "Base.BathTowel" } },
@@ -1459,6 +1458,10 @@ local function shelterRoom(name)
         or string.find(name, "farmstorage", 1, true) ~= nil)
 end
 
+local function homeRoom(name)
+    return name == "bedroom" or name == "livingroom" or name == "kitchen"
+end
+
 local function roadSquare(square)
     local floor, floorCalled = U().call(square, "getFloor")
     local sprite, spriteCalled = U().call(floorCalled and floor or nil, "getSprite")
@@ -1516,24 +1519,27 @@ local function churchUnderSiege(square)
     return nearbyZombies(square) >= 5
 end
 
-local function shelterNear(road, player, allowSeen)
+local function shelterNear(road, player, allowSeen, accepts, reach, houses)
     local center = point(road)
     if not center then return nil end
+    accepts, reach, houses = accepts or shelterRoom, reach or 28, houses or math.huge
     local visited = {}
     -- A grid finds real rooms between the eight rays without searching the
     -- whole map. One horde candidate checks at most 225 loaded squares.
-    for dx = -28, 28, 4 do
-        for dy = -28, 28, 4 do
+    for dx = -reach, reach, 4 do
+        for dy = -reach, reach, 4 do
             local x = center.x + dx
             local y = center.y + dy
             local square = U().gridSquare(x, y, center.z)
             local name = roomName(square)
-            if shelterRoom(name) then
+            if accepts(name) then
                 local building, called = U().call(square, "getBuilding")
                 if called and building and not visited[building] then
                     visited[building] = true
                     local house = SC.Factions.oddballHouseAt(square, player, allowSeen)
                     if house then return house, name end
+                    houses = houses - 1
+                    if houses <= 0 then return nil end
                 end
             end
         end
@@ -2893,6 +2899,20 @@ local function siteForEbb(square, player, allowSeen, ignoreClock)
     return { kind = "roamer", room = room, house = house,
         anchor = start, spawn = start }
 end
+
+-- An ordinary street with homes along it. At most 81 loaded squares and
+-- three houses are looked at for each place.
+local function siteForStreet(square, player, allowSeen)
+    if not candidateUnseen(square, player, allowSeen) or not roadSquare(square)
+        or roomName(square) ~= nil then return nil end
+    local house, room = shelterNear(square, player, allowSeen, homeRoom, 16, 3)
+    if not house then return nil end
+    local start = point(square)
+    return { kind = "roamer", room = room, house = house,
+        anchor = start, spawn = start }
+end
+Oddballs._siteForStreetForTests = siteForStreet
+
 function Oddballs.roadsidePost(square, player, allowSeen)
     return siteForEbb(square, player, allowSeen, true)
 end
@@ -4379,6 +4399,11 @@ siteRules.ebb_anytime_roadside = {
     end,
 }
 
+siteRules.home_street = {
+    resolveRoamer = function(square, player) return siteForStreet(square, player, false) end,
+    debugRoamer = function(square, player) return siteForStreet(square, player, true) end,
+}
+
 local function ambientSiteFor(square, player, definition, name, building, visitedBuildings)
     if definition.kind == "family_pyre" and SC.OddballCaleb
         and type(SC.OddballCaleb.siteFor) == "function" then
@@ -4756,6 +4781,8 @@ function siteRules.debugForSquare(definition, square, player, name, building, vi
     if definition.outdoorSite == true then return outdoorSiteFor(definition, square, player, true) end
     if kind == "witness" then return siteForFan(square, player, true) end
     if kind == "roamer" then
+        local rule = definition.site and siteRules[definition.site]
+        if rule and rule.debugRoamer then return rule.debugRoamer(square, player) end
         if definition.debugSpawn == "roadside" then return siteRules.debugRoadside(square, player) end
         return siteForRed(square, player, true)
     end

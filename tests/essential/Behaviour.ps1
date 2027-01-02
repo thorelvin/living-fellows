@@ -3662,7 +3662,8 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionRecruitment.lua'),
-    (Join-Path $Gameplay 'rescue_folk_harness.lua')) }
+    (Join-Path $Gameplay 'rescue_folk_harness.lua'),
+    (Join-Path $ProjectRoot 'tests/core/torn_clothes_harness.lua')) }
 @{ Name = 'rescue-movement'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

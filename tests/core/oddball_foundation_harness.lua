@@ -650,6 +650,36 @@ do
     check(SC.Oddballs._siteForRadioVanForTests(tile(100, 100, 0), player, true) == nil,
         "the van parks on a road, never on a floor")
     interiorAt = nil
+    -- The jogger's street: homes along it, and never more than three houses tried.
+    do
+        local street, rooms = SC.Oddballs._siteForStreetForTests, {}
+        local oldGridHere, oldHouse, tried, free = U.gridSquare, SC.Factions.oddballHouseAt, 0, nil
+        U.gridSquare = function(x, y, z)
+            local square, name = tile(x, y, z), rooms[x .. ":" .. y]
+            if name then
+                square.getRoom = function() return { getName = function() return name end } end
+                square.getBuilding = function() return x .. ":" .. y end
+            end
+            return square
+        end
+        SC.Factions.oddballHouseAt = function(square)
+            tried = tried + 1
+            return free == square.x .. ":" .. square.y and { id = free } or nil
+        end
+        check(street(tile(100, 100, 0), player, true) == nil and tried == 0, "a road with no homes is not his street")
+        rooms["108:100"], free = "bedroom", "108:100"
+        local site = street(tile(100, 100, 0), player, true)
+        check(site and site.kind == "roamer" and site.house.id == "108:100" and site.spawn.x == 100, "a bedroom across the street is enough")
+        rooms["108:100"], rooms["120:100"], free = nil, "bedroom", "120:100"
+        check(street(tile(100, 100, 0), player, true) == nil, "twenty metres off is another street")
+        rooms["120:100"], rooms["108:100"], free, tried = nil, "barn", "108:100", 0
+        check(street(tile(100, 100, 0), player, true) == nil and tried == 0, "a barn is no home")
+        for _, place in ipairs({ "88:100", "92:100", "96:100", "104:100" }) do rooms[place] = "kitchen" end free, tried = "104:100", 0
+        check(street(tile(100, 100, 0), player, true) == nil and tried == 3, "three taken houses, then he looks elsewhere")
+        rooms["100:100"], interiorAt = nil, "100:100"
+        check(street(tile(100, 100, 0), player, true) == nil, "not on somebody's floor")
+        interiorAt, U.gridSquare, SC.Factions.oddballHouseAt = nil, oldGridHere, oldHouse
+    end
     local previousBaseLife = SC.BaseLife
     SC.BaseLife = { isInside = function(square) return square ~= nil and square.y >= 101 end }
     check(SC.Oddballs._siteForRadioVanForTests(tile(100, 100, 0), player, true) == nil,

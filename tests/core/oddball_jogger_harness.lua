@@ -47,6 +47,14 @@ local function tick(ms, zombies)
 end
 local function heard(beat) local n = 0 for _, b in ipairs(denny.heard) do if b == beat then n = n + 1 end end return n end
 
+-- Very fit from the start, and only given once.
+local given, broken = 0, true
+SC.Persistence = { applySkills = function(_, skills)
+    if broken then return false, "not now" end
+    given = given + 1 check(#skills == 2 and skills[1].level == 10 and skills[2].level == 10, "the best there is") return true end }
+check(not Jogger.onSpawn(group, denny) and group.oddball.fit == nil, "a failure is tried again") broken = false
+check(Jogger.onSpawn(group, denny) and Jogger.onSpawn(group, denny) and given == 1, "once")
+
 -- Meeting him.
 Jogger.pulse(group, player, clock) Jogger.pulse(group, player, clock + 100)
 check(group.met == 1 and heard("greet") == 1, "he says hello once")
@@ -57,6 +65,14 @@ check(Jogger.canRecruit() == false and Jogger.avoidsZombieCombat() == true, "he 
 check(select(2, tick(1000)) == "jogger_talks", "he stays to talk")
 player.x = 40 tick(1000) tick(7000) tick(1000) check(asked and asked.mode == "run" and not asked.sprint and asked.engine, "a lap is a run, on the game's own route")
 asked = nil
+
+-- Somebody comes up to him in the middle of a lap.
+local stopped = 0
+SC.Navigation.cancel = function() stopped = stopped + 1 end SC.GameplayUtil.stop = function() stopped = stopped + 1 end
+player.x = 4.5 check(select(2, tick(500)) == "jogger_talks" and stopped == 2, "he stops") tick(500)
+check(stopped == 2, "once")
+player.x = 7.5 check(select(2, tick(4000)) == "jogger_talks", "a step back is not a goodbye")
+player.x = 40 check(select(2, tick(500)) ~= "jogger_talks", "and runs on when they leave") asked = nil
 
 -- A zombie far away is nothing. One at 12 metres is enough.
 local zombie = { x = -19.5, y = 0.5, z = 0 }
@@ -74,10 +90,24 @@ local second = asked.where shut[second] = true tick(500, { zombie }) tick(2000, 
 check(asked.where ~= second, "a spot he can't reach is given up")
 local third = asked.where denny.x, denny.y = third.x, third.y
 
+-- A way that looks open but leads nowhere: two seconds, then another one,
+-- and no other square of that room.
+denny.x, denny.y = 0.5, 0.5 zombie.x, zombie.y = -9.5, 0.5
+tick(40000) tick(40000) tick(500, { zombie }) local trap = asked.where check(trap:getRoom() == HOUSE, "the house looks best again")
+tick(1000, { zombie }) check(asked.where == trap, "a second is patience") tick(1000, { zombie })
+check(asked.where ~= trap and asked.where:getRoom() ~= HOUSE, "no way in: out of here, and not that room again")
+denny.x, denny.y = third.x, third.y
+
+-- The house is behind a zombie: then not the house.
+tick(40000) tick(40000) denny.x, denny.y, zombie.x, zombie.y = 0.5, 0.5, 4.5, 0.5
+tick(500, { zombie }) check(asked.where:getRoom() ~= HOUSE and asked.where.x < 4, "never past one of them")
+denny.x, denny.y = third.x, third.y tick(40000) tick(40000) zombie.x, zombie.y = third.x - 9, third.y
+
 -- Waits for quiet.
-check(tick(500) == "jogger_hide", "gone, but he stays") tick(20000) check(heard("out") == 0, "twenty seconds is not enough")
-zombie.x, zombie.y = third.x - 9, third.y tick(1000, { zombie }) tick(1000) tick(20000) check(heard("out") == 0, "a new one starts the count again")
-tick(15000) check(heard("out") == 1 and tick(500) == "jogger_lap", "then he comes out and runs on")
+tick(500, { zombie }) tick(500, { zombie }) third = asked.where denny.x, denny.y = third.x, third.y
+local outs = heard("out") check(tick(500) == "jogger_hide", "gone, but he stays") tick(20000) check(heard("out") == outs, "twenty seconds is not enough")
+zombie.x, zombie.y = third.x - 9, third.y tick(1000, { zombie }) tick(1000) tick(20000) check(heard("out") == outs, "a new one starts the count again")
+tick(15000) check(heard("out") == outs + 1 and tick(500) == "jogger_lap", "then he comes out and runs on")
 
 -- News: what he saw, in metres.
 player.x, player.y = denny.x, denny.y + 2
