@@ -217,4 +217,52 @@ do
     instanceItem = priorInstance
     getGameTime = previousTime
 end
+-- The planks for boarding up: a couple on the person, the rest in the house.
+do
+    local priorUtil, priorGroups = SC.GameplayUtil, SC.AddonGroups
+    local items, stuck = {}, false
+    local function make(kind, held) return { getFullType = function() return kind end, isEquipped = function() return held == true end } end
+    local bag = { Remove = function(_, item)
+        for index, entry in ipairs(items) do if entry == item and not stuck then table.remove(items, index) return end end
+    end, AddItem = function(_, kind) items[#items + 1] = make(kind) return items[#items] end }
+    SC.GameplayUtil = { inventory = function() return bag end, inventoryItems = function() local copy = {} for index, entry in ipairs(items) do copy[index] = entry end return copy end,
+        call = function(target, name, ...) return target[name](target, ...) end,
+        inventoryContains = function(_, item) for _, entry in ipairs(items) do if entry == item then return true end end return false end }
+    local function planks() local n = 0 for _, item in ipairs(items) do if item.getFullType() == "Base.Plank" then n = n + 1 end end return n end
+    local home, person = { archetype = "barricaded_household" }, { key = "member-1" }
+    local inHand = make("Base.Plank", true)
+    items[1] = make("Base.Hammer")
+    for _ = 1, 15 do items[#items + 1] = make("Base.Plank") end
+    items[#items + 1] = inHand
+    Stash.balanceBoards(home, person, {})
+    check(planks() == 2 and person.boards == 14 and #items == 3, "two of sixteen planks stay on the person: " .. planks())
+    check(items[#items] == inHand, "the one in their hands among them")
+    Stash.balanceBoards(home, person, {})
+    check(planks() == 2 and person.boards == 14, "a second look changes nothing")
+    Stash.balanceBoards(home, person, {}, 4)
+    check(planks() == 4 and person.boards == 12, "a window that needs four gets four")
+    items = { make("Base.Hammer") }
+    for _ = 1, 9 do
+        Stash.balanceBoards(home, person, {}, 2)
+        items = { make("Base.Hammer") }
+    end
+    Stash.balanceBoards(home, person, {}, 2)
+    check(planks() == 0 and person.boards == nil, "and the store runs out after its own planks")
+    person.boards = "many"
+    Stash.balanceBoards(home, person, {})
+    check(planks() == 0 and person.boards == nil, "a malformed store is empty")
+    for _ = 1, 5 do items[#items + 1] = make("Base.Plank") end
+    stuck = true
+    Stash.balanceBoards(home, person, {})
+    check(planks() == 5 and person.boards == nil, "a plank that will not leave the bag is not counted twice")
+    stuck = false
+    SC.AddonGroups = { memberSetup = function() return { kit = { "Base.Plank" } } end }
+    home.addon = { id = "kin.a:x" }
+    Stash.balanceBoards(home, person, {})
+    check(planks() == 5, "an add-on's kit is left alone")
+    home.addon, home.archetype = nil, "bandit_camp"
+    Stash.balanceBoards(home, person, {})
+    check(planks() == 5, "and so is a camp")
+    SC.GameplayUtil, SC.AddonGroups = priorUtil, priorGroups
+end
 print("HOUSEHOLD_STASH_PASS checks=" .. checks)

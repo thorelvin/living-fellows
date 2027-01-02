@@ -8,6 +8,7 @@ Bridge protocol 42.22-isocompanion-46. Add-on API 1.2. Add-ons for 1.0 and 1.1 k
 
 - For mod makers: an add-on hears what happens to its own family or bandit camp. `group.appeared`, `group.met`, `group.changed` and `group.gone` each come once, and a load repeats nothing.
 - When a family turns hostile, the event and `lf.groups.get` say why: a weapon aimed at them, trespassing, theft, violence or a murder.
+- People in a family no longer carry every plank for their windows, up to 48 kg each, which hurt their backs. They carry two and keep the rest in the house.
 - `alarm = true` gives a family's or camp's house a live burglar alarm. It rings once, when the player comes in without being invited. The people who live there never set it off.
 - `health.changed` tells an add-on when a companion, or a person it brought in, gets badly hurt or recovers.
 - `lf.groups.setStanding` lets a story make its own family forgive, trust or turn on the player. A murder is forgiven only when the add-on asks for it by name. Bandit camps are not part of this yet.

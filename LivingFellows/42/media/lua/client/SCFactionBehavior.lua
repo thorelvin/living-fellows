@@ -533,6 +533,13 @@ local function fortify(actor, group, state)
         return walking, why
     end
     local action = job.kind == "remove_barricade" and "remove_barricade" or "barricade"
+    if action == "barricade" and SC.HouseholdStash then
+        for _, member in ipairs(group.members or {}) do
+            if member.actorId == id then
+                SC.HouseholdStash.balanceBoards(group, member, actor, (tonumber(job.targetPlanks) or 1) - currentPlanks)
+            end
+        end
+    end
     local started, reason = U().move(actor, "walk", {
         action = action, object = object, factionJobId = job.id,
     })

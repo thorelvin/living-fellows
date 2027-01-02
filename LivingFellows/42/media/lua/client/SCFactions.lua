@@ -1513,6 +1513,7 @@ local function profileFor(group, member, snapshot)
         if not snapshot and group.oddball == nil and not ownItems then
             local okay, reason = addGear(actor, member.role, group)
             if not okay then return false, reason end
+            if SC.HouseholdStash then SC.HouseholdStash.balanceBoards(group, member, actor) end
         end
         if setup then
             -- A value the game refuses on this body (an outfit or hair it
@@ -1532,7 +1533,10 @@ local function profileFor(group, member, snapshot)
             if not SC.Persistence or type(SC.Persistence.initializeRestoredActor) ~= "function" then
                 return false, "resident_snapshot_restore_unavailable"
             end
-            return SC.Persistence.initializeRestoredActor(actor, recordInput, snapshot)
+            local restored, why = SC.Persistence.initializeRestoredActor(actor, recordInput, snapshot)
+            -- Families saved before 0.27.533 carry all their planks.
+            if restored and SC.HouseholdStash then SC.HouseholdStash.balanceBoards(group, member, actor) end
+            return restored, why
         end
         -- After the background's own levels, as lf.people.spawn does.
         if skills and #skills > 0 and not (SC.Persistence and SC.Persistence.applySkills(actor, skills)) then

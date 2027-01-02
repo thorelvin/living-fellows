@@ -686,9 +686,30 @@ do
             end
             check(locked.status == "cancelled" and tries == 1, "the locked window is dropped at the first check")
             check(mode() == "life_routine" and group.lifecycle == "settled", "and the house is settled")
-            near.status, group.lifecycle = "open", "fortifying"
+            near.status, near.targetPlanks, group.lifecycle = "open", 4, "fortifying"
+            -- The planks come out of the house as a window needs them.
+            local stashWas, asked = SC.HouseholdStash, {}
+            SC.HouseholdStash = { balanceBoards = function(where, member, actor, wanted)
+                asked[#asked + 1] = { where, member, actor, wanted }
+            end }
             for _ = 1, 6 do SC.FactionBehavior.update(home[1], player, nil, { mode = "fortify" }) end
             check(boarded, "a window within reach is boarded up")
+            check(asked[1] and asked[1][1] == group and asked[1][2] == group.members[1] and asked[1][3] == home[1]
+                and asked[1][4] == 4, "with the planks it needs from the house")
+            -- And go back into it when they appear, or load from an older save.
+            local member, persistence = { key = "member-9", role = "watch", identity = {} }, SC.Persistence.initializeRestoredActor
+            local own = { id = "faction-boards", archetype = "barricaded_household", members = { member } }
+            local body, loads = { getInventory = home[1].getInventory, getModData = function() return {} end }, true
+            SC.Persistence.initializeRestoredActor = function() return loads, "why" end
+            asked = {}
+            F._profileForTests(own, member).initialize(body, {})
+            check(#asked == 1 and asked[1][2] == member and asked[1][3] == body, "somebody new puts theirs away")
+            local old = { identity = {} }
+            check(F._profileForTests(own, member, old).initialize(body, {}) == true and #asked == 2, "so does somebody from an older save")
+            loads = false
+            local okay, why = F._profileForTests(own, member, old).initialize(body, {})
+            check(okay == false and why == "why" and #asked == 2, "a failed load is still a failed load")
+            SC.Persistence.initializeRestoredActor, SC.HouseholdStash = persistence, stashWas
             -- Boards on the sill push the window one place along.
             local pane = loaded[key(202, 203, 0)].getObjects()[1]
             local boards, target = { barricade = true }, nil

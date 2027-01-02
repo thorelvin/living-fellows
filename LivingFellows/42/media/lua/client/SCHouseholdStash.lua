@@ -35,6 +35,43 @@ function Stash.validate(group)
         and integer(stash.lastRestockDay, -1, 10000000)
 end
 
+-- A resident's share of the planks for boarding up can be sixteen, 48 kg, and
+-- the game wears down anybody who carries that much. They keep a couple on
+-- them; the rest stays in the house as member.boards until a window needs it.
+Stash.CARRIED_BOARDS = 2
+local PLANK, MAX_BOARDS = "Base.Plank", 1000
+
+function Stash.balanceBoards(group, member, actor, wanted)
+    if type(group) ~= "table" or type(member) ~= "table" or group.archetype ~= "barricaded_household"
+        or group.oddball ~= nil then return false end
+    -- What an add-on gave its person is that person's own.
+    local setup = group.addon and SC.AddonGroups and SC.AddonGroups.memberSetup(group, member)
+    if setup and (setup.kit ~= nil or setup.weapon ~= nil) then return false end
+    local inventory = U().inventory(actor)
+    if inventory == nil then return false end
+    wanted = math.max(Stash.CARRIED_BOARDS, tonumber(wanted) or 0)
+    local stored = integer(member.boards, 0, MAX_BOARDS) and member.boards or 0
+    local held, loose = 0, {}
+    for _, item in ipairs(U().inventoryItems(inventory, 400)) do
+        if U().call(item, "getFullType") == PLANK then
+            held = held + 1
+            if U().call(item, "isEquipped") ~= true then loose[#loose + 1] = item end
+        end
+    end
+    while held > wanted and #loose > 0 and stored < MAX_BOARDS do
+        local item = table.remove(loose)
+        U().call(inventory, "Remove", item)
+        if U().inventoryContains(inventory, item) then break end
+        held, stored = held - 1, stored + 1
+    end
+    while held < wanted and stored > 0 do
+        if not U().call(inventory, "AddItem", PLANK) then break end
+        held, stored = held + 1, stored - 1
+    end
+    member.boards = stored > 0 and stored or nil
+    return true
+end
+
 function Stash.identity(group)
     return group and group.stash and group.stash.identity or nil
 end

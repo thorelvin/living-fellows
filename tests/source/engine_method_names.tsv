@@ -897,6 +897,7 @@ isEnduranceSufficientForAction	jar
 isEngineRunning	jar
 isEngineStarted	jar
 isEngineWorking	jar
+isEquipped	jar
 isEquippedClothing	jar
 isExclusive	jar
 isExistInTheWorld	jar
