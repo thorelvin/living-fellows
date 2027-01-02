@@ -293,7 +293,7 @@ $guideFixtures = Join-Path $ProjectRoot 'tests/api/fixtures/guide'
 $guideCases = [ordered]@{
     'conversations' = 'dialogue=1 folk=0 groups=0 npcs=0 scenarios=0 quests=0'
     'placed-people' = 'dialogue=0 folk=1 groups=0 npcs=0 scenarios=0 quests=0'
-    'stranger-talk' = 'dialogue=0 folk=1 groups=0 npcs=0 scenarios=0 quests=0'
+    'stranger-talk' = $null
     'groups' = 'dialogue=0 folk=0 groups=1 npcs=0 scenarios=0 quests=0'
     'other-npcs' = 'dialogue=0 folk=0 groups=0 npcs=1 scenarios=0 quests=0'
     'story-starts' = 'dialogue=0 folk=0 groups=0 npcs=0 scenarios=1 quests=0'
@@ -309,6 +309,13 @@ foreach ($name in $guideCases.Keys) {
     }
     if ($guideCases[$name] -and @($output -ceq "ADDON_KIT_DEFINITIONS_PASS $($guideCases[$name])").Count -ne 2) {
         throw "API 1.0 fixture did not validate its definitions on install and return: $name"
+    }
+    # He has no fixed place on the map, so the kit plays his choices instead of counting him.
+    if ($name -ceq 'stranger-talk') {
+        foreach ($expected in 'ADDON_KIT_FOLK_PASS definitions=1 choices=2 trades=1 recruited=1',
+            'ADDON_KIT_FOLK_REMOVAL_PASS', 'ADDON_KIT_FOLK_REINSTALL_PASS', 'ADDON_FOLK_ASSETS_PASS outfits=1 items=3') {
+            if (@($output -ceq $expected).Count -ne 1) { throw "Expected once in the stranger recipe: $expected" }
+        }
     }
     if ($name -in 'groups', 'story-starts' -and -not ($output -cmatch '^ADDON_FOLK_ASSETS_PASS outfits=1 items=[1-9]')) {
         throw "API 1.0 fixture did not validate its installed assets: $name"
