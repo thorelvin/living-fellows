@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.530 - Following you with their eyes
+
+Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
+
+- When somebody walks past in front of a person, that person's head sometimes follows them for a moment. Standing or seated, and they notice each other too, not only you. Only the head turns. At most two people look at the same walker.
+- It depends on who they are. Cautious people look most and longest, practical ones only briefly, brave ones seldom. Caring people look longer at someone who is hurt. Strangers keep an eye on you, and someone with a heavy heart hardly looks up.
+- Work, orders, danger and talks come first. The setting "Natural behavior" covers this too.
+- For mod makers: all 15 example add-ons and the longer examples in the modding guide now have comments. They say what each part does, why it is there, what to change for your own mod, and what goes wrong without it. The code is the same.
+
 ## 0.27.529 - They noticed you
 
 Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.

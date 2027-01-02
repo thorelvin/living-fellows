@@ -30,7 +30,7 @@ local cannedFood = { "Base.TinnedBeans", "Base.TinnedSoup", "Base.CannedCarrots2
 -- All times are in game hours, so they follow the player's day length.
 local waitHours, contractHours, extensionHours = 3, 72, 24
 -- The whole agreement. It is empty, waiting (due), asked for (request) or
--- running (id and ends). Every function below looks here first.
+-- running (id and ends). Everything below reads or changes this.
 local contract = {}
 
 -- Saved numbers can be missing or broken. Never trust them blindly.

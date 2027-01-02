@@ -2,7 +2,8 @@
 
 -- Adds one choice to the list of things a search expedition can look for, and
 -- prints when such a trip leaves and comes home.
--- To make your own: change the id, the label and the three item types.
+-- To make your own: change the id, the name, the label and the three item
+-- types. "category" further down is the id and the name together.
 local api = require "LivingFellowsAPI"
 if not api then return end
 

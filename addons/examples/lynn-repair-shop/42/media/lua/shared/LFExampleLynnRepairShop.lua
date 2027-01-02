@@ -36,8 +36,8 @@ assert(lf.folk.define {
     -- What she carries. The trade below hands over exactly these, so both lists
     -- must match.
     kit = { "Base.Needle", "Base.Thread" },
-    -- Each name here is a cue. "greet" is used when you meet. A menu choice uses
-    -- the others with say = "shop".
+    -- Each name here is a cue. "greet" is used when you meet. The menu
+    -- choices below use the others: say = "shop" picks a line from shop.
     lines = {
         greet = { "Mind the door. I fixed the hinge, but the wood around it's going soft." },
         shop = { "Used to mend seats for folks headed up to Louisville. Now I mend whatever's still worth keeping." },

@@ -59,7 +59,8 @@ function LastNurseStory(info)
         -- Living Fellows asks this each time. Both must hold: set up, and promised.
         local function canRecruit() return open and saved.promised == true end
         local ok
-        -- Functions aren't saved. Connect the rule again each time the game loads.
+        -- Functions aren't saved. This file runs at every load, so this line connects the
+    -- rule again.
         ok, why = lf.people.setCanRecruit(survivor.key, canRecruit)
         if not ok then return false, why end
         ok, why = lf.dialogue.define(definition)
@@ -104,7 +105,7 @@ function LastNurseStory(info)
                 skills = survivor.skills,
                 canRecruit = canRecruit,
             }
-            -- Save the number at once. It stops a second Sarah after a load.
+            -- Keep the request number. It is saved, so a load can't bring a second Sarah.
             if request then
                 saved.request = request
             else

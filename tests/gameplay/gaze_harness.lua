@@ -61,6 +61,8 @@ check(started == 1 and low < -0.5, "the head turns to the side they come from")
 check(a.biggest <= 0.11, "evenly, never a jerk")
 pass(a) tick(3000)
 check(a.head == 0 and ended == 1 and not SC.Gaze.active(a), "and comes back")
+with(a) pass(a, 700) a.biggest = 0 clock = clock + 400 SC.Gaze.update(player, list, clock)
+check(a.biggest <= 0.22, "nor after a stutter")
 with(a) a.seated = true pass(a, 2400) check(started == 0 and low < -0.5, "seated people need no pose and stay seated")
 tick(6000) check(a.head == 0 and ended == 0, "a seated head comes back too") a.seated = nil
 

@@ -265,7 +265,8 @@ local function choose(from, to)
     end
 end
 
--- Functions aren't saved. Connect the rule again each time the game loads.
+-- Functions aren't saved. This file runs at every load, so this line connects the
+-- rule again.
 assert(lf.people.setCanRecruit(NORA, canRecruit))
 assert(lf.dialogue.define {
     -- Before the walk.

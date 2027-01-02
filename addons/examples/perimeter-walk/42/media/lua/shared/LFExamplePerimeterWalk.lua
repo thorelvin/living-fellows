@@ -27,7 +27,7 @@ local allClear = assert(lf.voice.define("all_clear", { common = {
 local affinity = { guard = 9, generalist = 2 }
 local spacing = 4
 
--- Look for a worker first. It is cheap and saves the rest of the work.
+-- Is there anybody for this job at all? Without one, no area is looked for.
 local function hasWorker(camp)
     for _, resident in ipairs(camp.residents) do
         if resident.onDuty and affinity[resident.role] then return true end

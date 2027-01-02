@@ -60,6 +60,7 @@ community 1000 17 background
 banter 1000 16 background max=5000
 companion-gifts 5000 15 background
 key-spotting 1000 15 background
+gaze 33 15 background fixed
 gestures 1000 15 background
 diary 2000 14 background
 persistence-request 30000 10 background reports

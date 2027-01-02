@@ -49,8 +49,8 @@ assert(lf.events.on("game.ready", function()
         .. (first and ("; first is " .. first.name) or ""))
 end))
 
--- A task for things nobody is waiting for. Keep it short: every task shares
--- the game's time. intervalMs is real time, here one minute.
+-- A task for things nobody is waiting for. Keep it short, or the game
+-- stutters. intervalMs is in real milliseconds, here one minute.
 assert(lf.tasks.every {
     name = "report",
     intervalMs = 60000,

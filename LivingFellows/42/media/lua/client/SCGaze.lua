@@ -93,7 +93,8 @@ end
 
 local function follow(actor, state, player, current)
     local gaze = state.gaze
-    local passed = math.max(0, math.min(200, current - gaze.at)) / 1000
+    -- After a stutter the head goes on from where it was. It never jumps.
+    local passed = math.max(0, math.min(70, current - gaze.at)) / 1000
     gaze.at = current
     if mode() == "off" or not SC.Idle.isFree(actor, player)
         or gaze.standing and SC.NativeVisualActions.extPlaying(actor) ~= LOOK then

@@ -1477,7 +1477,7 @@ local function registerTasks()
             run = banterTask, lane = "background", maxDelayMs = 5000 },
         { name = "companion-gifts", intervalMs = 5000, priority = 15, run = companionGiftTask, lane = "background" },
         { name = "key-spotting", intervalMs = 1000, priority = 15, run = keySpottingTask, lane = "background" },
-        { name = "gaze", intervalMs = 33, priority = 15, run = gazeTask, lane = "background" },
+        { name = "gaze", intervalMs = 33, priority = 15, run = gazeTask, lane = "background", fixedInterval = true },
         { name = "gestures", intervalMs = SC.Config.get("gesturesPulseIntervalMs"), priority = 15,
             run = gesturesTask, lane = "background" },
         { name = "diary", intervalMs = SC.Config.get("diaryPulseIntervalMs"), priority = 14,
