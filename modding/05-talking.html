@@ -82,16 +82,16 @@
 <tr><td>Several people speaking in turn</td><td><code>lf.people.playScene</code></td></tr>
 <tr><td>A remark a companion can tell later</td><td><code>lf.companions.remember</code></td></tr>
 </tbody></table></div>
-<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/style.md">writing rules</a> for player-facing labels and lines. If a speaker is busy or still showing another line, let the next ordinary cue offer another chance.</p>
+<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/style.md">writing rules</a> for player-facing labels and lines. If a speaker is busy or still showing another line, let the next ordinary cue offer another chance.</p>
 <h2 id="give-the-player-a-choice">Give the player a choice</h2>
 <p>Define a conversation at file load. Each node shows text and offers choices that lead to another node or close the window. Record a decision in the choice&#x27;s <code>run</code> function and return <code>true</code> to continue. The player can close the window without choosing.</p>
-<p>For a line like “You brought {count} of {total}, {name}.”, supply the three entries in <code>values(id)</code>. Each conversation can use up to 32 named values. To update what the speaker says next, a choice can return <code>true, { count = 4 }</code>. To explain a locked choice, let <code>available(id)</code> return <code>false</code> and a short reason. Returning <code>false</code> alone hides it. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/conversations.md">Conversations</a>.</p>
+<p>For a line like “You brought {count} of {total}, {name}.”, supply the three entries in <code>values(id)</code>. Each conversation can use up to 32 named values. To update what the speaker says next, a choice can return <code>true, { count = 4 }</code>. To explain a locked choice, let <code>available(id)</code> return <code>false</code> and a short reason. Returning <code>false</code> alone hides it. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/conversations.md">Conversations</a>.</p>
 <p>For a member of <a href="10-groups.html">your household</a>, set <code>dialogue</code> to the conversation&#x27;s name. The extra menu choice uses your topic label, or the resident&#x27;s name if you omit the topic. If both choices would say “Talk to Cal Price”, the extra one reads “Story – Talk to Cal Price”.</p>
 <h2 id="play-several-lines-in-order">Play several lines in order</h2>
 <p>Use <code>lf.people.playScene</code> when several lines should follow one another. Give each speaker a role and each line a beat, meaning one step in the sequence. A player beat is a thought. Danger, a new order or the player&#x27;s Talk can stop a scene. The result has the reason and the number of the last beat played. Save the next number and pass it as <code>from</code> to carry on there.</p>
 <p>Bring the people close before you start. A companion on a route or following the player&#x27;s Move here order gives <code>person_busy</code>. Once the scene starts, the participants hold their positions and resume their orders afterwards. The first beat waits for them to settle, up to four seconds.</p>
 <p>Use <code>lf.companions.remember</code> for a short remark from a recruited companion. The journal shows it, and the companion can tell it when the player asks what they remember.</p>
-<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/conversations.md">Conversations</a> and the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/people.md#play-a-scene">tested scene example</a>.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/conversations.md">Conversations</a> and the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/people.md#play-a-scene">tested scene example</a>.</p>
 <h2 id="ask-about-the-creek">Ask about the creek</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -100,14 +100,18 @@
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Creek] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
+<span class="c">-- Saved, so the rest of your story can ask for it later.</span>
 <span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ asked = <span class="k">false</span> }))
 <span class="k">local</span> ok, why = <span class="f">lf.dialogue.define</span> {
     name = <span class="s">&quot;creek&quot;</span>, start = <span class="s">&quot;road&quot;</span>,
+    <span class="c">-- Puts the question in the ordinary talk menu.</span>
     topic = { label = <span class="s">&quot;Ask about the creek&quot;</span>, under = <span class="s">&quot;get_to_know&quot;</span> },
     nodes = {
+        <span class="c">-- One node is one line from them and your answers to it.</span>
         road = {
             text = <span class="s">&quot;The creek washed out the road.&quot;</span>,
             choices = {
+                <span class="c">-- run happens on the click. Return true to go on to &quot;next&quot;.</span>
                 { label = <span class="s">&quot;Is there another way?&quot;</span>, next = <span class="s">&quot;bridge&quot;</span>, run = <span class="k">function</span>()
                     saved.asked = <span class="k">true</span>
                     <span class="k">return</span> <span class="k">true</span>
@@ -135,11 +139,13 @@
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Gate] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
+<span class="c">-- nextBeat remembers which line comes next, in case the scene is cut short.</span>
 <span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ nextBeat = <span class="n">1</span>, done = <span class="k">false</span> }))
 <span class="k">local</span> beats = {
     { who = <span class="s">&quot;first&quot;</span>, say = <span class="s">&quot;The back gate is open.&quot;</span> },
     { who = <span class="s">&quot;second&quot;</span>, say = <span class="s">&quot;I&#x27;ll shut it before dark.&quot;</span> },
 }
+<span class="c">-- A scene doesn&#x27;t survive a load, so this isn&#x27;t saved.</span>
 <span class="k">local</span> running
 assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>() running = <span class="k">nil</span> <span class="k">end</span>))
 
@@ -147,6 +153,7 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
     name = <span class="s">&quot;gate&quot;</span>, label = <span class="s">&quot;Ask about the gate&quot;</span>,
     available = <span class="k">function</span>() <span class="k">return</span> <span class="k">not</span> saved.done <span class="k">and</span> <span class="k">not</span> running <span class="k">end</span>,
     run = <span class="k">function</span>(id)
+        <span class="c">-- Find a second person for the talk.</span>
         <span class="k">local</span> other
         <span class="k">for</span> _, candidate <span class="k">in</span> ipairs(<span class="f">lf.companions.list</span>()) <span class="k">do</span>
             <span class="k">if</span> candidate ~= id <span class="k">then</span>
@@ -158,9 +165,11 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
             print(<span class="s">&quot;[Gate] Bring two companions.&quot;</span>)
             <span class="k">return</span>
         <span class="k">end</span>
+        <span class="c">-- The names in &quot;people&quot; are the ones the lines use as &quot;who&quot;.</span>
         <span class="k">local</span> handle, refusal = <span class="f">lf.people.playScene</span>({
             people = { first = id, second = other }, beats = beats, from = saved.nextBeat,
         }, <span class="k">function</span>(result)
+            <span class="c">-- Called once at the end, whether they finished or not.</span>
             running = <span class="k">nil</span>
             saved.nextBeat = result.beat + <span class="n">1</span>
             saved.done = saved.nextBeat &gt; #beats

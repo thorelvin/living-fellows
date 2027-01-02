@@ -77,10 +77,10 @@
 <p>Think about who has each item before you write the choice. A display name helps the player. A full item type such as <code>Base.Bandage</code> identifies the kind of item in code.</p>
 <h2 id="trade-through-the-exchange">Trade through the exchange</h2>
 <p>In a Folk menu, the choice&#x27;s <code>ask</code> lists what the player gives and <code>give</code> lists what they receive. For a companion trade, read eligible items with <code>lf.inventory.list</code> and swap them with <code>lf.inventory.exchange</code>. Check for a committed receipt before giving credit.</p>
-<p>For an unrecruited member of your own household, choose <code>storage</code> explicitly. Use <code>&quot;resident&quot;</code>, <code>&quot;stash&quot;</code> or <code>&quot;both&quot;</code>. The last takes from the resident first and pays into the stash. Both people must be home for a stash trade, with at least one able to reach the unlocked stash. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/encounters.md#trade-with-a-household">Trade with a household</a> for a split payment and the cost of large trades.</p>
+<p>For an unrecruited member of your own household, choose <code>storage</code> explicitly. Use <code>&quot;resident&quot;</code>, <code>&quot;stash&quot;</code> or <code>&quot;both&quot;</code>. The last takes from the resident first and pays into the stash. Both people must be home for a stash trade, with at least one able to reach the unlocked stash. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/encounters.md#trade-with-a-household">Trade with a household</a> for a split payment and the cost of large trades.</p>
 <p>Choose a stable receipt key for each intended exchange. A receipt records its outcome. Keep the original request with that key in your story data. Read <code>lf.inventory.status</code> when you need to recover. A committed exchange must count once, even if its listener never ran.</p>
 <p>If a trade needs supplies, let the player bring them later. If you are adding a category for a scavenging expedition, register that separately with <code>lf.supplies.define</code>.</p>
-<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/encounters.md">Encounters and trades</a>, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/search-trips.md">Search expedition add-ons</a> and the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/timing.md#recover-after-a-missed-event-or-reload">receipt recovery example</a>.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/encounters.md">Encounters and trades</a>, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/search-trips.md">Search expedition add-ons</a> and the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/timing.md#recover-after-a-missed-event-or-reload">receipt recovery example</a>.</p>
 <h2 id="count-one-trade-even-if-its-event-is-lost">Count one trade even if its event is lost</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -89,11 +89,14 @@
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Trade] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
+<span class="c">-- The receipt names this one trade. Save the whole request and use the same one</span>
+<span class="c">-- every time. Then a second try can&#x27;t move the items twice.</span>
 <span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({
     count = <span class="n">0</span>,
     request = { receipt = <span class="s">&quot;bandage_for_pen&quot;</span>, toPerson = { <span class="s">&quot;Base.Bandage&quot;</span> }, toPlayer = { <span class="s">&quot;Base.Pen&quot;</span> } },
 }))
 
+<span class="c">-- The only place that counts. It asks for the receipt, not for the click.</span>
 <span class="k">local</span> <span class="k">function</span> countTrade()
     <span class="k">if</span> saved.count &gt; <span class="n">0</span> <span class="k">or</span> <span class="f">lf.inventory.status</span>(saved.request.receipt) ~= <span class="s">&quot;committed&quot;</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
     saved.count = saved.count + <span class="n">1</span>
@@ -112,6 +115,7 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;inventory.trans
         countTrade()
         <span class="k">if</span> saved.count &gt; <span class="n">0</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
         <span class="k">local</span> receipt, refusal = <span class="f">lf.inventory.exchange</span>(id, saved.request)
+        <span class="c">-- This trade now belongs to this person.</span>
         <span class="k">if</span> receipt <span class="k">or</span> refusal == <span class="s">&quot;pending&quot;</span> <span class="k">then</span> saved.partner = id <span class="k">end</span>
         <span class="k">if</span> <span class="k">not</span> receipt <span class="k">then</span>
             print(<span class="s">&quot;[Trade] &quot;</span> .. refusal)
@@ -130,6 +134,7 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;inventory.trans
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Porch Letter] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 <span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ delivered = <span class="k">false</span> }))
+<span class="c">-- The text belongs to the add-on. The letter in the game only points to it.</span>
 <span class="k">local</span> ok, why = <span class="f">lf.notes.define</span> {
     name = <span class="s">&quot;porch_letter&quot;</span>,
     title = <span class="s">&quot;Under the porch&quot;</span>,
@@ -138,6 +143,7 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;inventory.trans
 }
 <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Porch Letter] &quot;</span> .. tostring(why)) <span class="k">end</span>
 
+<span class="c">-- After a load the event is over, but readAt still knows.</span>
 <span class="k">local</span> <span class="k">function</span> rememberReading()
     <span class="k">local</span> hour = <span class="f">lf.notes.readAt</span>(<span class="s">&quot;porch_letter&quot;</span>)
     <span class="k">if</span> hour <span class="k">then</span> saved.readHour = hour <span class="k">end</span>
@@ -149,9 +155,10 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
     <span class="k">if</span> saved.delivered <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
     <span class="k">local</span> player = getSpecificPlayer(<span class="n">0</span>)
     <span class="k">local</span> note = player <span class="k">and</span> <span class="f">lf.notes.create</span>(<span class="s">&quot;porch_letter&quot;</span>)
+    <span class="c">-- Mark it as delivered only when the letter really is in the bag.</span>
     <span class="k">if</span> note <span class="k">and</span> player:getInventory():AddItem(note) <span class="k">then</span> saved.delivered = <span class="k">true</span> <span class="k">end</span>
 <span class="k">end</span>))</code></pre></figure>
-<p>To have a person carry the letter, put <code>{ note = &quot;porch_letter&quot; }</code> in their kit. A Folk choice can hand it over with <code>give = { { note = &quot;porch_letter&quot; } }</code>. An exchange can use the same list in <code>toPlayer</code>. The letter stays out of the ordinary stock shown by <code>lf.inventory.list</code>. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/notes.md">Notes and letters</a> for the two looks and the reading record.</p>
+<p>To have a person carry the letter, put <code>{ note = &quot;porch_letter&quot; }</code> in their kit. A Folk choice can hand it over with <code>give = { { note = &quot;porch_letter&quot; } }</code>. An exchange can use the same list in <code>toPlayer</code>. The letter stays out of the ordinary stock shown by <code>lf.inventory.list</code>. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/notes.md">Notes and letters</a> for the two looks and the reading record.</p>
 <nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="07-places.html">Places, clearing and protecting</a></p><p><span>Next</span> <a href="09-camp-work.html">Camp work, downtime and orders</a></p></nav>
 </main>
 </div>

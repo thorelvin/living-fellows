@@ -74,12 +74,12 @@
 <main id="main">
 <h1 id="zombies-marks-and-other-npc-mods">Zombies, marks and other NPC mods</h1>
 <nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#recognize-another-mods-people">Recognize another mod&#x27;s people</a></li><li><a href="#leave-one-marked-zombie-alone">Leave one marked zombie alone</a></li></ul></details></nav>
-<p>A mark is data another mod puts on a zombie. Use <code>lf.targets.define</code> to describe which marked zombies companions should skip or prefer. For example, a companion could leave a marked research subject alone until it becomes an immediate threat. Use a specific mark that belongs to the mod that supplies it. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/people.md#influence-which-zombies-companions-engage">target rules</a>.</p>
+<p>A mark is data another mod puts on a zombie. Use <code>lf.targets.define</code> to describe which marked zombies companions should skip or prefer. For example, a companion could leave a marked research subject alone until it becomes an immediate threat. Use a specific mark that belongs to the mod that supplies it. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/people.md#influence-which-zombies-companions-engage">target rules</a>.</p>
 <p>Keep zombie navigation in the game engine. Living Fellows may let zombies detect and target companions as they would target players. If companions need to wait or withdraw, move or hold the companions through Living Fellows.</p>
 <p>To make a noise that draws zombies, find the ones near a spot or notice when one dies, use the <a href="17-stock-recipes.html#lead-zombies-with-a-noise">recipes from the game itself</a>.</p>
 <h2 id="recognize-another-mods-people">Recognize another mod&#x27;s people</h2>
 <p>Some mods put their people in zombie bodies. Use <code>lf.npcs.define</code> to tell Living Fellows how to recognize that kind. Agree on the mark with the other author and only match their own actors. This API covers zombie-bodied NPCs. Check <code>lf.npcs.status</code> and test with the provider enabled, absent and updated.</p>
-<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> for recognition and <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.527-pz42.23.0/addons/examples/zombie-pen">Zombie Pen</a> for companion targeting.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> for recognition and <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.531-pz42.23.0/addons/examples/zombie-pen">Zombie Pen</a> for companion targeting.</p>
 <h2 id="leave-one-marked-zombie-alone">Leave one marked zombie alone</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -88,7 +88,9 @@
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Pen] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
+<span class="c">-- Your own name for the mark, so no other mod uses the same.</span>
 <span class="k">local</span> key = <span class="s">&quot;YourName_PenWatch&quot;</span>
+<span class="c">-- &quot;ignore&quot;: companions leave zombies with this mark alone.</span>
 <span class="k">local</span> ok, why = <span class="f">lf.targets.define</span> { name = <span class="s">&quot;pen&quot;</span>, modDataKey = key, rule = <span class="s">&quot;ignore&quot;</span> }
 <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span>
     print(<span class="s">&quot;[Pen] &quot;</span> .. why)
@@ -97,6 +99,7 @@
 
 <span class="k">local</span> at = { x = <span class="n">10620</span>, y = <span class="n">9800</span>, z = <span class="n">0</span> }
 assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
+    <span class="c">-- Was the rule accepted? If not, the reason is printed.</span>
     <span class="k">local</span> definition = <span class="f">lf.definitions.get</span>(<span class="s">&quot;targets&quot;</span>, <span class="s">&quot;pen&quot;</span>)
     <span class="k">if</span> <span class="k">not</span> definition <span class="k">or</span> definition.state ~= <span class="s">&quot;ready&quot;</span> <span class="k">then</span>
         print(<span class="s">&quot;[Pen] &quot;</span> .. tostring(definition <span class="k">and</span> definition.reason))
@@ -113,6 +116,7 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
     <span class="k">for</span> index = <span class="n">0</span>, math.min(objects:size(), <span class="n">16</span>) - <span class="n">1</span> <span class="k">do</span>
         <span class="k">local</span> body = objects:get(index)
         <span class="k">if</span> instanceof(body, <span class="s">&quot;IsoZombie&quot;</span>) <span class="k">and</span> <span class="k">not</span> body:isDead() <span class="k">then</span>
+            <span class="c">-- This puts the mark on. Set it to nil to take it off.</span>
             body:getModData()[key] = <span class="k">true</span>
             <span class="k">return</span>
         <span class="k">end</span>

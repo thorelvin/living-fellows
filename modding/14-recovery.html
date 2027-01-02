@@ -80,7 +80,7 @@
 <p>Before you stop an action, update your stage. A stop call can run your callback before it returns. If an old callback arrives after a new attempt starts, compare its handle with the one you are waiting for.</p>
 <h2 id="recover-the-fact-you-need">Recover the fact you need</h2>
 <p>Event listeners run later and the queue can drop an old event. Ask what your story needs to know. Is the courier alive? Has the trade committed? Read <code>people.find</code> or the receipt status. Do the same check when the player next talks to the person or when the world loads.</p>
-<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/timing.md#actions-that-take-time">table of actions that take time</a> to see what survives reload and which call reads it. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.</p>
+<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/timing.md#actions-that-take-time">table of actions that take time</a> to see what survives reload and which call reads it. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.</p>
 <h2 id="rebuild-a-note-from-a-saved-arrival">Rebuild a note from a saved arrival</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -91,6 +91,8 @@
 
 <span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ stage = <span class="s">&quot;waiting&quot;</span> }))
 
+<span class="c">-- Looks at what is true now and sets the stage from that. It can be called at</span>
+<span class="c">-- any time and as often as you like.</span>
 <span class="k">local</span> <span class="k">function</span> recover()
     <span class="k">local</span> id, fate = <span class="f">lf.people.find</span>(<span class="s">&quot;mabel&quot;</span>)
     <span class="k">if</span> <span class="k">not</span> id <span class="k">and</span> <span class="k">not</span> fate <span class="k">and</span> <span class="k">not</span> saved.request <span class="k">then</span>
@@ -105,6 +107,7 @@
         saved.request = request
     <span class="k">end</span>
 
+    <span class="c">-- Two failures mean &quot;don&#x27;t know&quot; and don&#x27;t count as an answer.</span>
     <span class="k">local</span> status, detail
     <span class="k">if</span> saved.request <span class="k">then</span> status, detail = <span class="f">lf.people.spawnStatus</span>(saved.request) <span class="k">end</span>
     <span class="k">if</span> fate <span class="k">then</span>
@@ -115,6 +118,7 @@
         saved.stage = <span class="s">&quot;gone&quot;</span>
     <span class="k">end</span>
 
+    <span class="c">-- Write the notebook last, from the stage.</span>
     <span class="k">local</span> entry = <span class="f">lf.quests.get</span>(<span class="s">&quot;mabel&quot;</span>)
     <span class="k">if</span> entry <span class="k">and</span> entry.state ~= <span class="s">&quot;open&quot;</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
     <span class="k">local</span> text = {
@@ -127,6 +131,7 @@
     <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Mabel] &quot;</span> .. why) <span class="k">end</span>
 <span class="k">end</span>
 
+<span class="c">-- The events don&#x27;t change anything themselves. They only say: look again.</span>
 <span class="k">local</span> <span class="k">function</span> onMabel(event)
     <span class="k">if</span> event.key == <span class="s">&quot;mabel&quot;</span> <span class="k">then</span> recover() <span class="k">end</span>
 <span class="k">end</span>

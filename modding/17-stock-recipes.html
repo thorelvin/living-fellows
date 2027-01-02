@@ -117,7 +117,8 @@
 <p>A zombie that hears the noise may walk towards it. The game chooses who reacts and the way they walk. A zombie that already sees someone may ignore it. The game&#x27;s own tutorial draws zombies the same way in <code>Steps.lua</code>.</p>
 <h2 id="find-zombies-near-a-spot">Find zombies near a spot</h2>
 <p>Pass a point and a distance in tiles. The answer is a list of living zombies on every floor. It only covers the area the game has loaded around the player, so an empty list doesn&#x27;t prove a distant place is safe.</p>
-<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> zombiesNear(x, y, radius)
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="c">-- Goes through every loaded zombie. Call it now and then, not every tick.</span>
+<span class="k">local</span> <span class="k">function</span> zombiesNear(x, y, radius)
     <span class="k">local</span> found = {}
     <span class="k">local</span> cell = getCell()
     <span class="k">local</span> zombies = cell <span class="k">and</span> cell:getZombieList()
@@ -131,7 +132,7 @@
     <span class="k">end</span>
     <span class="k">return</span> found
 <span class="k">end</span></code></pre></figure>
-<p>Call this when something happens, such as the player reaching a place. Don&#x27;t call it on every tick. Some mods use zombie bodies for their people, so check for <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> before you treat the result as enemies.</p>
+<p>Call this when something happens, such as the player reaching a place. Don&#x27;t call it on every tick. Some mods use zombie bodies for their people, so check for <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> before you treat the result as enemies.</p>
 <h2 id="notice-when-a-zombie-dies">Notice when a zombie dies</h2>
 <p>Pass a zombie you just found or created and a function to call once when it dies. Keep the function you get back and call it to stop waiting.</p>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> watchForDeath(zombie, onDeath)
@@ -162,6 +163,7 @@
     <span class="k">if</span> <span class="k">not</span> items <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
 
     <span class="k">local</span> item = <span class="s">&quot;YourName.FieldDressing&quot;</span>
+    <span class="c">-- The list goes item, chance, item, chance. Stop if it is there already.</span>
     <span class="k">for</span> index = <span class="n">1</span>, #items, <span class="n">2</span> <span class="k">do</span>
         <span class="k">if</span> items[index] == item <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
     <span class="k">end</span>

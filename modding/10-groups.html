@@ -78,13 +78,13 @@
 <h2 id="give-a-warning-and-a-way-out">Give a warning and a way out</h2>
 <p>Bandit camps use Living Fellows&#x27; encounter rules. For up to four of your own spawned strangers, use <code>lf.people.standoff</code> to make a demand for a toll or exact items. Give the player room to pay, withdraw or stand their ground.</p>
 <p>Test the retreat as well as the fight. Decide what the story does if a person leaves, dies or joins the party. Preserve the group&#x27;s history when the player returns to an empty home.</p>
-<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/groups.md">Households and bandit camps</a> and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/encounters.md">Encounters and trades</a>.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/groups.md">Households and bandit camps</a> and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/encounters.md">Encounters and trades</a>.</p>
 <h2 id="give-a-resident-a-conversation">Give a resident a conversation</h2>
 <p>Give an unrecruited member of your own household <code>dialogue = &quot;supplies&quot;</code> and <a href="05-talking.html">define a conversation</a> with that name in the same add-on. The member keeps the usual menu actions and gets an extra choice. Check the binding at <code>game.ready</code>. A member who becomes a companion uses the normal companion actions.</p>
 <h2 id="invite-the-player-inside">Invite the player inside</h2>
-<p>Once your family has formed, you can <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/groups.md#invite-a-visitor">invite a visitor</a> from an event, a letter or a conversation. For example, <code>lf.groups.invite(&quot;price_house&quot;, 2)</code> asks for two game hours. Tell the player they can enter only if it succeeds. The normal rules for theft and threats still apply.</p>
+<p>Once your family has formed, you can <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/groups.md#invite-a-visitor">invite a visitor</a> from an event, a letter or a conversation. For example, <code>lf.groups.invite(&quot;price_house&quot;, 2)</code> asks for two game hours. Tell the player they can enter only if it succeeds. The normal rules for theft and threats still apply.</p>
 <h2 id="put-a-household-at-a-fixed-home">Put a household at a fixed home</h2>
-<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/style.md">writing rules</a> for the group&#x27;s label, names and lines.</p>
+<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/style.md">writing rules</a> for the group&#x27;s label, names and lines.</p>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
 <span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
@@ -96,19 +96,23 @@
     name = <span class="s">&quot;price_house&quot;</span>,
     label = <span class="s">&quot;Price household&quot;</span>,
     kind = <span class="s">&quot;household&quot;</span>,
+    <span class="c">-- Where they live. Change it to a place on your own map.</span>
     where = { at = { x = <span class="n">10620</span>, y = <span class="n">9800</span>, z = <span class="n">0</span> }, radius = <span class="n">20</span> },
     members = {
         { identity = { forename = <span class="s">&quot;June&quot;</span>, surname = <span class="s">&quot;Price&quot;</span>, gender = <span class="s">&quot;female&quot;</span> } },
         { identity = { forename = <span class="s">&quot;Cal&quot;</span>, surname = <span class="s">&quot;Price&quot;</span>, gender = <span class="s">&quot;male&quot;</span> } },
     },
+    <span class="c">-- The days between which they may first turn up.</span>
     firstDay = <span class="n">1</span>, lastDay = <span class="n">12</span>,
 }
+<span class="c">-- Checks the draft and names the field that is wrong. Handy while you write.</span>
 <span class="k">local</span> ok, why, path = <span class="f">lf.definitions.validate</span>(<span class="s">&quot;groups&quot;</span>, draft)
 <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[House] &quot;</span> .. why .. <span class="s">&quot; at &quot;</span> .. tostring(path)) <span class="k">end</span>
 <span class="k">local</span> queued, problem = <span class="f">lf.groups.define</span>(draft)
 <span class="k">if</span> <span class="k">not</span> queued <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[House] &quot;</span> .. problem) <span class="k">end</span>
 
 assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
+    <span class="c">-- Look after the load: was the group accepted, and where does it stand?</span>
     <span class="k">local</span> row = <span class="f">lf.definitions.get</span>(<span class="s">&quot;groups&quot;</span>, draft.name)
     <span class="k">if</span> <span class="k">not</span> row <span class="k">or</span> row.state ~= <span class="s">&quot;ready&quot;</span> <span class="k">then</span>
         print(<span class="s">&quot;[House] &quot;</span> .. tostring(row <span class="k">and</span> (row.reason <span class="k">or</span> row.state)))
@@ -133,10 +137,10 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
 <tr><td><code>invalid</code></td><td>A rule failed. Read <code>site.issues[1].code</code>, for example <code>home_claimed</code>.</td></tr>
 <tr><td><code>unknown</code></td><td>The area is unloaded, the check was incomplete or too many positions are visible. Use the issue code to decide what to do.</td></tr>
 </tbody></table></div>
-<p>A successful search can stop as soon as it finds two places. Use <code>site.availableSquares</code> only when present. It counts usable positions out of sight. Check when the author settles on a building, since large buildings can take more than one frame&#x27;s work. A preview never clears, protects or reserves a home. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/groups.md#why-is-the-group-still-waiting">waiting reasons and next steps</a>.</p>
+<p>A successful search can stop as soon as it finds two places. Use <code>site.availableSquares</code> only when present. It counts usable positions out of sight. Check when the author settles on a building, since large buildings can take more than one frame&#x27;s work. A preview never clears, protects or reserves a home. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/groups.md#why-is-the-group-still-waiting">waiting reasons and next steps</a>.</p>
 <h2 id="decide-how-they-treat-the-player">Decide how they treat the player</h2>
 <p>A household warns strangers away. To change that, add <code>visitors = &quot;welcome&quot;</code> to the household&#x27;s definition.</p>
-<p>Use <code>&quot;warn&quot;</code>, <code>&quot;welcome&quot;</code>, <code>&quot;ignore&quot;</code> or <code>&quot;attack&quot;</code>. A friendly family still remembers it when the player aims at them or steals. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/groups.md#choose-how-a-household-treats-visitors">what each choice does</a>.</p>
+<p>Use <code>&quot;warn&quot;</code>, <code>&quot;welcome&quot;</code>, <code>&quot;ignore&quot;</code> or <code>&quot;attack&quot;</code>. A friendly family still remembers it when the player aims at them or steals. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/groups.md#choose-how-a-household-treats-visitors">what each choice does</a>.</p>
 <h2 id="give-a-family-a-home-at-runtime">Give a family a home at runtime</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -145,13 +149,16 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
 })
 
 assert(<span class="f">lf.groups.define</span> {
+    <span class="c">-- &quot;manual&quot; means they wait until you give them a home.</span>
     name = <span class="s">&quot;family&quot;</span>, kind = <span class="s">&quot;household&quot;</span>, spawn = <span class="s">&quot;manual&quot;</span>,
     members = { { identity = { forename = <span class="s">&quot;June&quot;</span>, surname = <span class="s">&quot;Price&quot;</span>, gender = <span class="s">&quot;female&quot;</span> } } },
 })
 
 assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot;</span>, <span class="k">function</span>()
     <span class="k">local</span> group = <span class="f">lf.groups.get</span>(<span class="s">&quot;family&quot;</span>)
+    <span class="c">-- They have a home already, or had one. Leave it.</span>
     <span class="k">if</span> <span class="k">not</span> group <span class="k">or</span> group.state ~= <span class="s">&quot;waiting&quot;</span> <span class="k">or</span> group.home <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+    <span class="c">-- Pick the house in this world, so that no fixed address is needed.</span>
     <span class="k">local</span> house, reason = <span class="f">lf.places.find</span> {
         kind = <span class="s">&quot;house&quot;</span>, rooms = { <span class="s">&quot;bedroom&quot;</span> }, minDistance = <span class="n">30</span>, maxDistance = <span class="n">150</span>,
     }

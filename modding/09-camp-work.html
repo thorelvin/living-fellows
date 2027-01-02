@@ -73,15 +73,15 @@
 </details>
 <main id="main">
 <h1 id="camp-work-downtime-and-orders">Camp work, downtime and orders</h1>
-<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#add-an-order">Add an order</a></li><li><a href="#send-a-worker-to-one-corner">Send a worker to one corner</a></li><li><a href="#offer-a-seat-activity">Offer a seat activity</a></li></ul></details></nav>
+<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul><li><a href="#add-an-order">Add an order</a></li><li><a href="#send-a-worker-to-one-corner">Send a worker to one corner</a></li><li><a href="#a-camp-job-that-remembers">A camp job that remembers</a></li><li><a href="#offer-a-seat-activity">Offer a seat activity</a></li></ul></details></nav>
 <p>Use <code>lf.jobs.define</code> at file load for work that belongs to a camp. Its planner receives a camp snapshot and can return a plan with steps. Living Fellows assigns a worker and runs those steps. Count a round in <code>finish</code> when the outcome is <code>completed</code>.</p>
 <p>Use <code>lf.downtime.define</code> for a quiet activity. Living Fellows chooses among available activities, and rest or other needs can take priority.</p>
 <h2 id="add-an-order">Add an order</h2>
 <p><code>lf.companions.order</code> selects a built-in instruction for a companion. To add a menu order, call <code>lf.orders.define</code> at file load. Have its handler return an intent, a plain description of what the companion should try. Register the behavior that reads it with <code>lf.behaviors.define</code>. A behavior can offer a timed action registered with <code>lf.timedActions.define</code>.</p>
 <p>A timed action is a job the game runs over time. Submit the native action once. Give credit or apply story effects after it finishes successfully. A cancelled action should leave the player free to try again.</p>
-<p><a href="https://github.com/thorelvin/living-fellows/tree/v0.27.527-pz42.23.0/addons/examples/perimeter-walk">Perimeter Walk</a> shows a camp job and downtime. <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.527-pz42.23.0/addons/examples/hold-the-doorway">Hold the Doorway</a> shows a custom order and native action. The <a href="18-reference.html#jobdefinition">work records</a> list the fields you can use.</p>
+<p><a href="https://github.com/thorelvin/living-fellows/tree/v0.27.531-pz42.23.0/addons/examples/perimeter-walk">Perimeter Walk</a> shows a camp job and downtime. <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.531-pz42.23.0/addons/examples/hold-the-doorway">Hold the Doorway</a> shows a custom order and native action. The <a href="18-reference.html#jobdefinition">work records</a> list the fields you can use.</p>
 <h2 id="send-a-worker-to-one-corner">Send a worker to one corner</h2>
-<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/style.md#job-and-activity-labels">writing rules for labels</a> when naming a job or activity in the camp panel.</p>
+<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/style.md#job-and-activity-labels">writing rules for labels</a> when naming a job or activity in the camp panel.</p>
 <p><code>intervalMs</code> controls how often the planner runs. Set <code>retryMs</code> to choose a fixed delay after a failed attempt. The example below waits two real minutes between attempts. Both intervals use milliseconds and must be at least 30,000 when supplied. Omit <code>retryMs</code> to use the camp schedule. A missing prerequisite gets a fresh check after one minute. An ordinary failure adds a minute to the wait. The third consecutive failure ends an add-on job.</p>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -90,9 +90,11 @@
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Corner] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
+<span class="c">-- affinity says who likes the job. The two times are in milliseconds.</span>
 <span class="k">local</span> ok, why = <span class="f">lf.jobs.define</span> {
     name = <span class="s">&quot;corner&quot;</span>, label = <span class="s">&quot;Check the corner&quot;</span>, affinity = { generalist = <span class="n">5</span> },
     outdoor = <span class="k">true</span>, limit = <span class="n">1</span>, intervalMs = <span class="n">120000</span>, retryMs = <span class="n">120000</span>,
+    <span class="c">-- Return the steps, or nothing when there is nothing to do right now.</span>
     plan = <span class="k">function</span>(camp)
         <span class="k">if</span> <span class="k">not</span> camp.active <span class="k">or</span> <span class="k">not</span> camp.outdoorWorkAllowed <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
         <span class="k">for</span> _, area <span class="k">in</span> ipairs(camp.areas) <span class="k">do</span>
@@ -109,6 +111,45 @@
 }
 <span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Corner] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
 <p>The example picks the centre of the corner square at <code>x1, y1</code> in the first ground-floor camp area. With outdoor work allowed, an eligible worker can walk there and the console reports a finished check. Try it in an area with a clear corner inside work reach.</p>
+<h2 id="a-camp-job-that-remembers">A camp job that remembers</h2>
+<p>Someone walks to a corner of the camp and looks around, five rounds in all. The count is saved, so a load continues where they were. Only a finished round counts.</p>
+<figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
+<span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+<span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
+    id = <span class="s">&quot;yourname.fence-check&quot;</span>, name = <span class="s">&quot;Fence Check&quot;</span>, version = <span class="s">&quot;1.0&quot;</span>, api = <span class="s">&quot;1.0&quot;</span>,
+}
+<span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Fence] &quot;</span> .. tostring(reason)) <span class="k">end</span>
+
+<span class="k">local</span> ROUNDS = <span class="n">5</span>
+<span class="c">-- Saved with the world. The numbers here are only for a new world.</span>
+<span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ done = <span class="n">0</span> }))
+
+<span class="k">local</span> ok, why = <span class="f">lf.jobs.define</span> {
+    name = <span class="s">&quot;fence&quot;</span>, label = <span class="s">&quot;Check the fence&quot;</span>, affinity = { guard = <span class="n">9</span>, generalist = <span class="n">3</span> },
+    outdoor = <span class="k">true</span>, limit = <span class="n">1</span>, intervalMs = <span class="n">120000</span>, retryMs = <span class="n">120000</span>,
+    plan = <span class="k">function</span>(camp)
+        <span class="c">-- After the last round there is nothing left to plan.</span>
+        <span class="k">if</span> saved.done &gt;= ROUNDS <span class="k">or</span> <span class="k">not</span> camp.active <span class="k">or</span> <span class="k">not</span> camp.outdoorWorkAllowed <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+        <span class="k">for</span> _, area <span class="k">in</span> ipairs(camp.areas) <span class="k">do</span>
+            <span class="k">if</span> area.z == <span class="n">0</span> <span class="k">then</span>
+                <span class="c">-- A different corner each round, so the saved number matters.</span>
+                <span class="k">local</span> east = saved.done % <span class="n">2</span> == <span class="n">1</span>
+                <span class="k">return</span> { target = { camp = camp.id }, steps = {
+                    { <span class="s">&quot;move_to&quot;</span>, x = (east <span class="k">and</span> area.x2 <span class="k">or</span> area.x1) + <span class="n">0.5</span>, y = area.y1 + <span class="n">0.5</span>, z = area.z },
+                    { <span class="s">&quot;pose&quot;</span>, <span class="s">&quot;look_around&quot;</span>, <span class="n">3000</span> },
+                } }
+            <span class="k">end</span>
+        <span class="k">end</span>
+    <span class="k">end</span>,
+    finish = <span class="k">function</span>(_, outcome)
+        <span class="c">-- Called off or failed: the round wasn&#x27;t walked, so it doesn&#x27;t count.</span>
+        <span class="k">if</span> outcome ~= <span class="s">&quot;completed&quot;</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
+        saved.done = saved.done + <span class="n">1</span>
+        print(<span class="s">&quot;[Fence] Round &quot;</span> .. saved.done .. <span class="s">&quot; of &quot;</span> .. ROUNDS .. <span class="s">&quot;.&quot;</span>)
+    <span class="k">end</span>,
+}
+<span class="k">if</span> <span class="k">not</span> ok <span class="k">then</span> print(<span class="s">&quot;[Fence] &quot;</span> .. why) <span class="k">end</span></code></pre></figure>
+<p>Change <code>ROUNDS</code> and the steps. To start over every day, save the day beside the count and set <code>done</code> to 0 when it changes.</p>
 <h2 id="offer-a-seat-activity">Offer a seat activity</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -117,6 +158,7 @@
 }
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Whittling] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
+<span class="c">-- A pastime: eight seconds, in a seat, at most every fifteen minutes.</span>
 <span class="k">local</span> ok, why = <span class="f">lf.downtime.define</span> {
     name = <span class="s">&quot;whittle&quot;</span>,
     label = <span class="s">&quot;Whittling&quot;</span>,
@@ -125,6 +167,7 @@
     pose = <span class="s">&quot;work_hands&quot;</span>,
     durationMs = <span class="n">8000</span>,
     cooldownMs = <span class="n">900000</span>,
+    <span class="c">-- Return true when it fits. Nothing means not now.</span>
     candidate = <span class="k">function</span>(_, camp)
         <span class="k">if</span> camp.active <span class="k">then</span> <span class="k">return</span> <span class="k">true</span> <span class="k">end</span>
     <span class="k">end</span>,

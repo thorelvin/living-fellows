@@ -88,6 +88,7 @@
 <span class="k">local</span> story = assert(<span class="f">lf.save.data</span>({ stage = <span class="s">&quot;new&quot;</span> }))
 <span class="k">local</span> ready = <span class="k">false</span>
 
+<span class="c">-- One page for each stage. The notebook always follows the saved stage.</span>
 <span class="k">local</span> pages = {
     met = <span class="s">&quot;Ellen is on her way to me. I should hear what she wants.&quot;</span>,
     going = <span class="s">&quot;I told Ellen to go and find her sister.&quot;</span>,
@@ -106,9 +107,11 @@
     <span class="k">if</span> endings[story.stage] <span class="k">then</span> <span class="f">lf.quests.finish</span>(<span class="s">&quot;ellen&quot;</span>, endings[story.stage]) <span class="k">end</span>
 <span class="k">end</span>
 
+<span class="c">-- She says yes only when she has decided to stay.</span>
 <span class="k">local</span> <span class="k">function</span> mayJoin() <span class="k">return</span> story.stage == <span class="s">&quot;staying&quot;</span> <span class="k">end</span>
 assert(<span class="f">lf.people.setCanRecruit</span>(<span class="s">&quot;ellen&quot;</span>, mayJoin))
 
+<span class="c">-- Asks for her. update() sees when she is here.</span>
 <span class="k">local</span> <span class="k">function</span> askHerIn()
     <span class="k">local</span> player = getSpecificPlayer(<span class="n">0</span>)
     <span class="k">if</span> <span class="k">not</span> player <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
@@ -139,6 +142,8 @@ assert(<span class="f">lf.people.setCanRecruit</span>(<span class="s">&quot;elle
     <span class="k">end</span>
     writeNotebook()
 <span class="k">end</span>
+<span class="c">-- Every half minute, and also when something happens. A missed event is no</span>
+<span class="c">-- trouble, because the next round finds it.</span>
 assert(<span class="f">lf.tasks.every</span> { name = <span class="s">&quot;story&quot;</span>, intervalMs = <span class="n">30000</span>, lane = <span class="s">&quot;background&quot;</span>, run = update })
 <span class="k">for</span> _, name <span class="k">in</span> ipairs({ <span class="s">&quot;dialogue.closed&quot;</span>, <span class="s">&quot;person.left&quot;</span>, <span class="s">&quot;person.died&quot;</span> }) <span class="k">do</span>
     assert(<span class="f">lf.events.on</span>(name, update))
@@ -151,6 +156,7 @@ assert(<span class="f">lf.events.on</span>(<span class="s">&quot;game.ready&quot
     update()
 <span class="k">end</span>))
 
+<span class="c">-- Makes the function for a choice: remember it and write it down.</span>
 <span class="k">local</span> <span class="k">function</span> decide(stage)
     <span class="k">return</span> <span class="k">function</span>()
         story.stage = stage
@@ -192,7 +198,7 @@ assert(<span class="f">lf.dialogue.define</span> {
 <li><strong>A finished Notebook entry stays finished.</strong> Another <code>lf.quests.set</code> returns <code>quest_finished</code>. Keep the entry open until the ending is certain, or start a new one under another name.</li>
 </ul>
 <p>To recruit Ellen, right-click her, choose <strong>Talk to Ellen</strong>, then <strong>Ask about joining</strong>. A person who may join but is never invited still leaves when <code>stayGameHours</code> runs out.</p>
-<p>Next, read <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.527-pz42.23.0/addons/examples/the-courier">The Courier</a>. It adds a trade, a walk and a written note to the same shape. Try your own version with the <a href="15-testing.html#play-a-small-story">checklist for a story</a>.</p>
+<p>Next, read <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.531-pz42.23.0/addons/examples/the-courier">The Courier</a>. It adds a trade, a walk and a written note to the same shape. Try your own version with the <a href="15-testing.html#play-a-small-story">checklist for a story</a>.</p>
 <h2 id="use-the-notebook">Use the Notebook</h2>
 <p>Use <code>lf.quests.set</code> to write a Notebook entry when the player learns something worth remembering. Update the open entry under the same name as the next step changes. Call <code>lf.quests.finish(name, &quot;done&quot;)</code> or use <code>&quot;failed&quot;</code> for a failed ending. <code>lf.quests.get(name)</code> returns <code>state = &quot;dropped&quot;</code> while a dropped entry is retained.</p>
 <p>Keep the story stage in your save data. The Notebook tells the player what their character knows. A stage tells your code what to do when the player acts or the world reloads.</p>
@@ -201,19 +207,19 @@ assert(<span class="f">lf.dialogue.define</span> {
 <p>On reload, <code>lf.timers.get(&quot;delivery&quot;)</code> gives the hours left. Zero means the deadline passed and the finish is waiting. Starting it again would return <code>timer_name_taken</code>. A missing timer returns <code>nil, &quot;timer_not_found&quot;</code>.</p>
 <p>In your listener, check <code>event.name</code> and the saved stage. The finish arrives once even if the add-on was absent at the deadline. Use <code>event.hoursLate</code> to decide how things changed in the meantime. The name is already free inside the callback.</p>
 <h2 id="offer-a-choice-at-the-start">Offer a choice at the start</h2>
-<p>Follow <a href="02-first-addon.html#inside-til-death-us-do-part">Til Death Us Do Part</a> from the Solo setup screen to Kate&#x27;s upstairs bedroom. Look at <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/addons/examples/til-death-us-do-part/42/media/lua/shared/LFHomeStory.lua">the story file</a> alongside this chapter.</p>
-<p>Register your story with <code>lf.scenarios.define</code> at file load. Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/style.md">writing rules</a> for its label and description. In a supported new Solo game, the player can open <strong>Story</strong> beside the starting location. <strong>Normal play</strong> is the default. The preview shows how many people join and which settings the story turns off.</p>
+<p>Follow <a href="02-first-addon.html#inside-til-death-us-do-part">Til Death Us Do Part</a> from the Solo setup screen to Kate&#x27;s upstairs bedroom. Look at <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/addons/examples/til-death-us-do-part/42/media/lua/shared/LFHomeStory.lua">the story file</a> alongside this chapter.</p>
+<p>Register your story with <code>lf.scenarios.define</code> at file load. Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/style.md">writing rules</a> for its label and description. In a supported new Solo game, the player can open <strong>Story</strong> beside the starting location. <strong>Normal play</strong> is the default. The preview shows how many people join and which settings the story turns off.</p>
 <p>Living Fellows rechecks the story and the final companion limit when the world starts. In <code>game.ready</code>, read both results of <code>lf.scenarios.current()</code>. An ordinary story accepted from Solo setup keeps the usual starting location. The owner gets its local story name and <code>&quot;chosen&quot;</code>. If you supplied <code>run</code>, it ran before <code>game.ready</code>. <strong>Normal play</strong> gives <code>nil, &quot;none&quot;</code>.</p>
 <p>If setup couldn&#x27;t offer the choice or the story no longer fits, the game can pause to ask in the world. A new question requires an available story and a world within its first game hour with no Living Fellows save data. The state is then <code>waiting</code>. An ordinary story chosen here runs its opening when the player answers.</p>
-<p>If the story needs a particular room, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/story-starts.md#require-a-house">add a required house</a>. The player sees the place name before choosing. The game must load the house to check for enough space and a safe way out. In <code>game.ready</code> you&#x27;ll still see <code>nil, &quot;waiting&quot;</code>. Use <code>how = &quot;appear&quot;</code> for these companions and keep their keys free. Living Fellows calls <code>run</code> once the player reaches the approved room and the answer is saved.</p>
+<p>If the story needs a particular room, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/story-starts.md#require-a-house">add a required house</a>. The player sees the place name before choosing. The game must load the house to check for enough space and a safe way out. In <code>game.ready</code> you&#x27;ll still see <code>nil, &quot;waiting&quot;</code>. Use <code>how = &quot;appear&quot;</code> for these companions and keep their keys free. Living Fellows calls <code>run</code> once the player reaches the approved room and the answer is saved.</p>
 <p>Each house story gets one try when the world is new. If the check fails or the player reloads during the trip, the game tries to take them back to their usual start. Once back, they can choose another available story or <strong>On your own</strong>.</p>
 <p>Listen for <code>scenario.started</code> to learn when all the starting arrivals have settled, including any failures. Read each person&#x27;s <code>key</code> and <code>outcome</code> in <code>event.people</code>. A saved answer wins on reload. The opening callback doesn&#x27;t repeat.</p>
 <p>To pause random Living Fellows households during the opening, add <code>content = { households = false }</code> to the definition. Your own family can still arrive if the player&#x27;s Sandbox settings and the house allow it. Later, <code>lf.content.set(&quot;households&quot;, true)</code> hands that choice back to the player. Check the return value before continuing. Reading <code>lf.content.get(&quot;households&quot;)</code> can still give <code>false</code> if the player turned households off.</p>
-<p>Only the chosen story&#x27;s owner can change these settings. The world remembers later changes. Removing the story restores normal play until the story returns. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/story-starts.md#pause-features-for-the-chosen-story">the twelve settings and EMMA warning</a> before disabling the terminal.</p>
-<p>For a story that can begin in an existing save, give the player a way to start it in the world. <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.527-pz42.23.0/addons/examples/the-last-nurse">The Last Nurse</a> requests Sarah’s visit at <code>game.ready</code>. She walks in without adding a story to the starting-location screen. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/quests.md">The Notebook</a> and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/story-starts.md">Story starts</a>.</p>
+<p>Only the chosen story&#x27;s owner can change these settings. The world remembers later changes. Removing the story restores normal play until the story returns. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/story-starts.md#pause-features-for-the-chosen-story">the twelve settings and EMMA warning</a> before disabling the terminal.</p>
+<p>For a story that can begin in an existing save, give the player a way to start it in the world. <a href="https://github.com/thorelvin/living-fellows/tree/v0.27.531-pz42.23.0/addons/examples/the-last-nurse">The Last Nurse</a> requests Sarah’s visit at <code>game.ready</code>. She walks in without adding a story to the starting-location screen. See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/quests.md">The Notebook</a> and <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/story-starts.md">Story starts</a>.</p>
 <h2 id="help-a-companion-with-a-broken-leg">Help a companion with a broken leg</h2>
 <p>Suppose a neighbour needs help getting out of the house. Add <code>fracture = &quot;left&quot;</code> or <code>fracture = &quot;right&quot;</code> to their entry in the story&#x27;s <code>people</code> list. Let them appear in place. Explain the injury in the story description so the player knows why the neighbour can&#x27;t follow.</p>
-<p>For an awake patient on a mattress, add a <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/story-starts.md#rest-awake-on-a-bed">bed point</a> to the same entry. In Example 1, Kate&#x27;s bed is at <code>{ x = 10746, y = 9412, z = 1 }</code>. Keep a clear floor position beside it so she can receive help if the bed is unusable.</p>
+<p>For an awake patient on a mattress, add a <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/story-starts.md#rest-awake-on-a-bed">bed point</a> to the same entry. In Example 1, Kate&#x27;s bed is at <code>{ x = 10746, y = 9412, z = 1 }</code>. Keep a clear floor position beside it so she can receive help if the bed is unusable.</p>
 <p>Give the player space to help. Both people need empty hands. Stand beside the companion, let the current action finish and right-click them.</p>
 <ul>
 <li>To move them before treatment, choose <strong>Carry</strong>. Walk carefully, stop on clear, level ground and choose <strong>Set down</strong>.</li>
@@ -221,13 +227,13 @@ assert(<span class="f">lf.dialogue.define</span> {
 <li>Once the splint supports the leg, choose <strong>Help walk</strong>. Wait for the companion to get into position. Right-click a clear spot on the same floor and choose <strong>Walk here together</strong>. The two turn on the spot first if needed, then walk in a straight line. Doorways and stairs are too narrow to walk side by side, so plan a carry there. Leave room for both people and choose a spot 1 to 12 tiles away, measured between square centres. Come to a stop and choose <strong>Stop helping</strong> when you&#x27;re done.</li>
 </ul>
 <p>The player can also carry a companion who has a splint. Plan the opening around short, clear stretches. The neighbour still needs help to move after treatment. If the two lose contact, check on the companion before trying again.</p>
-<p>For a hint that changes with treatment, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/people.md#read-a-starting-injury">read the injury</a> after the companion arrives. You could suggest finding a splint while <code>mobility</code> is <code>&quot;down&quot;</code> and walking together when it becomes <code>&quot;assisted&quot;</code>. Allow for times when no reading is available.</p>
+<p>For a hint that changes with treatment, <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/people.md#read-a-starting-injury">read the injury</a> after the companion arrives. You could suggest finding a splint while <code>mobility</code> is <code>&quot;down&quot;</code> and walking together when it becomes <code>&quot;assisted&quot;</code>. Allow for times when no reading is available.</p>
 <h2 id="offer-help-from-your-add-on">Offer help from your add-on</h2>
-<p><a href="https://github.com/thorelvin/living-fellows/tree/v0.27.527-pz42.23.0/addons/examples/steady-hand">A Steady Hand</a> adds <strong>Offer a lift</strong> and <strong>Offer an arm</strong> to a companion’s menu. If you adapt it, let the player choose a person first. Check <code>lf.people.rescueStatus(id)</code> and offer <code>lf.people.carry(id)</code> or <code>lf.people.assist(id)</code> from the menu action. A return value of <code>true</code> means the player can see the card. Give them time to answer.</p>
+<p><a href="https://github.com/thorelvin/living-fellows/tree/v0.27.531-pz42.23.0/addons/examples/steady-hand">A Steady Hand</a> adds <strong>Offer a lift</strong> and <strong>Offer an arm</strong> to a companion’s menu. If you adapt it, let the player choose a person first. Check <code>lf.people.rescueStatus(id)</code> and offer <code>lf.people.carry(id)</code> or <code>lf.people.assist(id)</code> from the menu action. A return value of <code>true</code> means the player can see the card. Give them time to answer.</p>
 <p>Once <code>rescue.changed</code> reports <code>ready</code> for an assisted walk, the player can pick a destination. The example asks for one short stretch with <code>lf.people.walkWith(id, target)</code>. The card shows where the pair would go. After <code>arrived</code>, the player can choose another spot or ask to stop with <code>lf.people.setDown(id)</code>.</p>
-<p>If the player declines, leave the choice open for later. On reload, check the companion again before offering help. Read <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/people.md#follow-a-request">how to follow an offer</a> for the other possible outcomes.</p>
+<p>If the player declines, leave the choice open for later. On reload, check the companion again before offering help. Read <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/people.md#follow-a-request">how to follow an offer</a> for the other possible outcomes.</p>
 <h2 id="update-a-note-in-three-stages">Update a note in three stages</h2>
-<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/style.md">writing rules</a> for the title and hints the player will read.</p>
+<p>Follow the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.531-pz42.23.0/docs/api/style.md">writing rules</a> for the title and hints the player will read.</p>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
 <span class="k">local</span> lf, reason = <span class="f">API.addon</span> {
@@ -236,6 +242,7 @@ assert(<span class="f">lf.dialogue.define</span> {
 <span class="k">if</span> <span class="k">not</span> lf <span class="k">then</span> <span class="k">return</span> print(<span class="s">&quot;[Shed] &quot;</span> .. tostring(reason)) <span class="k">end</span>
 
 <span class="k">local</span> saved = assert(<span class="f">lf.save.data</span>({ stage = <span class="n">1</span> }))
+<span class="c">-- The places, in order. Change them to your own map. Each has one hint.</span>
 <span class="k">local</span> stops = {
     { x = <span class="n">10620</span>, y = <span class="n">9800</span>, z = <span class="n">0</span>, radius = <span class="n">3</span> },
     { x = <span class="n">10630</span>, y = <span class="n">9800</span>, z = <span class="n">0</span>, radius = <span class="n">3</span> },
@@ -244,6 +251,7 @@ assert(<span class="f">lf.dialogue.define</span> {
 
 <span class="k">local</span> <span class="k">function</span> update()
     <span class="k">local</span> entry = <span class="f">lf.quests.get</span>(<span class="s">&quot;shed&quot;</span>)
+    <span class="c">-- Done, or dropped by the player. Leave it closed.</span>
     <span class="k">if</span> entry <span class="k">and</span> entry.state ~= <span class="s">&quot;open&quot;</span> <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
     <span class="k">local</span> ok, why
     <span class="k">if</span> saved.stage == <span class="n">3</span> <span class="k">then</span>
@@ -263,6 +271,7 @@ assert(<span class="f">lf.dialogue.define</span> {
     <span class="k">if</span> <span class="k">not</span> stop <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
 
     <span class="k">local</span> handle
+    <span class="c">-- Watch only the next stop. Arriving there moves the quest on.</span>
     handle, why = <span class="f">lf.places.watch</span>(stop, <span class="k">function</span>()
         <span class="k">local</span> current = <span class="f">lf.quests.get</span>(<span class="s">&quot;shed&quot;</span>)
         <span class="f">lf.places.unwatch</span>(handle)
