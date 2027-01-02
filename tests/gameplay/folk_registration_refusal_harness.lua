@@ -13,7 +13,7 @@ end
 
 refused("window_spiffo_kevin", "inventedField")
 refused("duelist_clem_sutter", "name")
-assert(#definitions == 80, "a rejected stock definition stayed in the ambient pool")
+assert(#definitions == 81, "a rejected stock definition stayed in the ambient pool")
 assert(O.definition("gut_cloaked_red"), "stock validation removed an unrelated encounter")
 
 -- The sealed add refusal has ample room, so the cap cannot mask a broken seal.

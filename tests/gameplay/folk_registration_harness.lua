@@ -9,7 +9,7 @@ local id = "fixture.folk:sample"
 local stockId = "window_spiffo_kevin"
 local roomName = "clothingstore"
 
-assert(#definitions == 82 and #SC_TEST_FOLK_REGISTRATION_MESSAGES == 0)
+assert(#definitions == 83 and #SC_TEST_FOLK_REGISTRATION_MESSAGES == 0)
 for _, row in ipairs(definitions) do
     assert(O.definition(row.id) == row, "stock definition failed validation: " .. row.id)
 end
@@ -26,7 +26,7 @@ local function reject(row, behavior, reason, field)
     local ok, problem, detail = O.add(row, behavior)
     assert(ok == false and problem == reason and (field == nil or detail == field),
         "wrong refusal for " .. row.id .. ": " .. tostring(problem) .. " / " .. tostring(detail))
-    assert(O.definition(row.id) == nil and #definitions == 82,
+    assert(O.definition(row.id) == nil and #definitions == 83,
         "refused definition changed registry: " .. row.id)
 end
 
@@ -91,7 +91,7 @@ end
 local overflowId = "fixture.folk:overflow"
 local overflow, overflowReason = O.add(resident(overflowId, roomName), {})
 assert(overflow == false and overflowReason == "folk_limit_reached"
-    and O.definition(overflowId) == nil and #definitions == 114,
+    and O.definition(overflowId) == nil and #definitions == 115,
     "33rd added definition crossed the cap or leaked into the pool")
 assert(O.seal() == true)
 
@@ -219,4 +219,4 @@ end
 added, nextGroup = O.pulse(player, SC_TEST_CLOCK)
 assert(added and calls.draw == 4 and F.group(nextGroup).oddball.id == id, "a stale LF ticket cannot seed a stock Folk")
 SC.Scenarios = scenarios
-SC_TEST_REPORT = "FOLK_REGISTRATION_PASS stock=82 admitted=32 cap=32 pool=stock_and_added native_spawn=committed guard=0"
+SC_TEST_REPORT = "FOLK_REGISTRATION_PASS stock=83 admitted=32 cap=32 pool=stock_and_added native_spawn=committed guard=0"
