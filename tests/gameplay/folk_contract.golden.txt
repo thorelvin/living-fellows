@@ -32,6 +32,7 @@ definition|gunshop_cecil_haskins|OddballCecil|archetype,firstEligibleOffsetDays,
 definition|gut_cloaked_red|OddballRed|archetype,id,identity,kind,module,name|action,canRecruit,intentFor,menuOptions,onSpawn,pulse,pulseRecruited,update,zombiesIgnore||red_flee_horde,red_gutting,red_hold,red_roam,red_runner_away,red_runner_depart,red_runner_return,red_seek_shelter
 definition|hitchhiker_ruth_ann|OddballHitchhiker|approachRadius,archetype,debugSpawn,firstEligibleOffsetDays,id,identity,kind,module,name,recruitment,site|_resetForTests,_unlockHomeForTests,avoidsZombieCombat,canRecruit,intentFor,onSpawn,pulse,update,zombiesIgnore|storyRules|oddball_idle,ruth_boarding,ruth_home,ruth_roadside,ruth_walking_off
 definition|jedediah_cattle_drive|OddballJedediah|archetype,firstEligibleOffsetDays,id,identity,kind,kit,module,name,recruitment,residentSetup,roomContains,site,trade|action,canRecruit,configureResident,intentFor,menuOptions,onSpawn,pulse,pulseRecruited|storyRules|hostile,oddball_idle,zombie_defense
+definition|jogger_denny_ruckle|OddballJogger|archetype,debugSpawn,firstEligibleOffsetDays,id,identity,kind,kit,module,name,recruitment,site|action,avoidsZombieCombat,canRecruit,intentFor,menuOptions,pulse,update||hostile,jogger_flee,jogger_hide,jogger_lap
 definition|knight_sir_dwight|OddballDwight|archetype,firstEligibleOffsetDays,id,identity,kind,kit,module,name,recruitment|action,canRecruit,intentFor,menuOptions,onSpawn,onZombieDead,pulse,update||hostile,knight_rest,zombie_defense
 definition|knox_defense_league|OddballDefenseLeague|archetype,firstEligibleOffsetDays,id,identity,kind,memberCountMax,memberCountMin,memberIdentities,memberRoles,module,name,recruitment|action,canRecruit,intentFor,menuOptions,onSpawn,pulse,update||hostile,league_checkpoint,zombie_defense
 definition|loretta_ten_and_two|OddballLoretta|archetype,dispatch,firstEligibleOffsetDays,id,identity,kind,kit,module,name,recruitment,trade|action,advanceEscortSearch,avoidsZombieCombat,canRecruit,canTalkFromVehicle,intentFor,menuOptions,onSpawn,onZombieDead,pulse,pulseRecruited,siteFor,update,zombiesIgnore|storyRules|loretta_wait,oddball_idle,zombie_defense
@@ -307,6 +308,7 @@ reach|OddballKit|itemOfType|SCOddballFurryPack.itemFor|member
 reach|OddballKit|itemOfType|SCOddballGoatman.itemFor|member
 reach|OddballKit|itemOfType|SCOddballGordon.Gordon.onSpawn|member
 reach|OddballKit|itemOfType|SCOddballJedediah.itemFor|member
+reach|OddballKit|itemOfType|SCOddballJogger.Jogger.action|member
 reach|OddballKit|itemOfType|SCOddballMerle.itemFor|member
 reach|OddballKit|itemOfType|SCOddballRivals.Rivals.action|member
 reach|OddballKit|itemOfType|SCOddballRoom12.itemFor|member
@@ -321,6 +323,7 @@ reach|OddballKit|itemOfType|SCOddballWade.rig|member
 reach|OddballKit|itemWhere|SCOddballAuxiliary.itemFor|member
 reach|OddballKit|itemWhere|SCOddballEvacuation.pay|member
 reach|OddballKit|itemWhere|SCOddballEvacuation.seedRewards|member
+reach|OddballKit|itemWhere|SCOddballJogger.bottleOf|member
 reach|OddballKit|itemWhere|SCOddballLester.itemFor|member
 reach|OddballKit|itemWhere|SCOddballRivals.itemFor|member
 reach|OddballKit|itemWhere|SCOddballWade.exactItem|member
@@ -334,6 +337,7 @@ reach|OddballKit|livingActor|SCOddballEvacuationVehicle.actors|member
 reach|OddballKit|livingActor|SCOddballFenced.actorFor|member
 reach|OddballKit|livingActor|SCOddballGunShop.actorFor|member
 reach|OddballKit|livingActor|SCOddballHitchhiker.actorFor|member
+reach|OddballKit|livingActor|SCOddballJogger.actorFor|member
 reach|OddballKit|livingActor|SCOddballSoldier.actorFor|member
 reach|OddballKit|livingActor|SCOddballWade.Wade.action|member
 reach|OddballKit|livingActor|SCOddballWade.Wade.menuOptions|member
@@ -361,6 +365,7 @@ reach|OddballKit|nextLine|SCOddballFenced.answer|member
 reach|OddballKit|nextLine|SCOddballFirecracker.nextLine|member
 reach|OddballKit|nextLine|SCOddballGunShop.nextLine|member
 reach|OddballKit|nextLine|SCOddballHitchhiker.nextLine|member
+reach|OddballKit|nextLine|SCOddballJogger.say|member
 reach|OddballKit|nextLine|SCOddballPreacher.nextLine|member
 reach|OddballKit|nextLine|SCOddballSoldier.nextLine|member
 reach|OddballKit|number|SCOddballAnimals.number|member
@@ -404,6 +409,9 @@ reach|OddballKit|seenWithin|SCOddballGoatman.near|member
 reach|OddballKit|seenWithin|SCOddballGordon.near|member
 reach|OddballKit|seenWithin|SCOddballGrinder.near|member
 reach|OddballKit|seenWithin|SCOddballJedediah.near|member
+reach|OddballKit|seenWithin|SCOddballJogger.Jogger.action|member
+reach|OddballKit|seenWithin|SCOddballJogger.Jogger.menuOptions|member
+reach|OddballKit|seenWithin|SCOddballJogger.Jogger.pulse|member
 reach|OddballKit|seenWithin|SCOddballKris.near|member
 reach|OddballKit|seenWithin|SCOddballLusk.near|member
 reach|OddballKit|seenWithin|SCOddballMerle.near|member
@@ -446,6 +454,7 @@ reach|OddballKit|story|SCOddballGideon.story|member
 reach|OddballKit|story|SCOddballGoatman.story|member
 reach|OddballKit|story|SCOddballHollis.story|member
 reach|OddballKit|story|SCOddballJedediah.story|member
+reach|OddballKit|story|SCOddballJogger.story|member
 reach|OddballKit|story|SCOddballJune.story|member
 reach|OddballKit|story|SCOddballKris.story|member
 reach|OddballKit|story|SCOddballLonnie.story|member

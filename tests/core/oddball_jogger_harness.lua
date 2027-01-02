@@ -1,0 +1,101 @@
+-- SPDX-License-Identifier: MIT
+-- Denny runs early, hides out of sight, waits for quiet, and only tells what he saw.
+local SC = LivingFellows
+local checks, clock = 0, 100000
+local function check(value, message) checks = checks + 1 assert(value, "jogger check " .. checks .. ": " .. message) end
+
+local HOUSE = {}
+local squares = {}
+local function square(x, y, z)
+    local key = x .. "," .. y .. "," .. (z or 0)
+    squares[key] = squares[key] or { x = x + 0.5, y = y + 0.5, z = z or 0,
+        getRoom = function() return x >= 8 and x <= 12 and y >= -2 and y <= 2 and HOUSE or nil end }
+    return squares[key]
+end
+local function bag() return { items = {} } end
+local denny = { id = "denny", x = 0.5, y = 0.5, z = 0, inv = bag(), heard = {} }
+local player = { id = "player", x = 2.5, y = 0.5, z = 0, inv = bag() }
+local group = { id = "run", standing = "Wary", members = { { actorId = "denny" } }, oddball = { id = "jogger_denny_ruckle" } }
+local function put(owner, kind) local item = { kind = kind, container = owner.inv } owner.inv.items[#owner.inv.items + 1] = item return item end
+local function count(owner, kind) local n = 0 for _, item in ipairs(owner.inv.items) do if item.kind == kind then n = n + 1 end end return n end
+SC.Registry = { byId = function(id) return id == "denny" and { actor = denny } or nil end }
+SC.GameplayUtil = {
+    nowMs = function() return clock end, isValidActor = function(a) return a ~= nil end, isDead = function(a) return a.dead == true end,
+    position = function(a) return a.x, a.y, a.z end,
+    distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end, canSee = function() return true end,
+    gridSquare = square, squareOf = function(a) return square(math.floor(a.x), math.floor(a.y), a.z) end,
+    isSquareFree = function(s) return s.taken ~= true end,
+    inventory = function(a) return a.inv end, inventoryItemsDeep = function(inv) return inv.items end, itemType = function(i) return i.kind end,
+    call = function(target, name, ...) if name == "getContainer" then return target.container, true end
+        local m = target and target[name] if type(m) == "function" then return m(target, ...), true end return nil, false end,
+    transferItemVerified = function(from, to, item)
+        for i, have in ipairs(from.items) do if have == item then table.remove(from.items, i) to.items[#to.items + 1] = item item.container = to return true end end
+        return false end,
+}
+SC.Oddballs = { markMet = function(g) g.met = (g.met or 0) + 1 end,
+    say = function(a, line, info) check(type(line) == "string" and line ~= "", "a real line") a.heard[#a.heard + 1] = info.beat a.last = line return true end }
+SC.Factions = { forceStanding = function(_, standing) group.standing = standing return true end }
+SC.Idle = { place = function() return 0 end }
+local asked, shut = nil, {}
+SC.Navigation = { request = function(_, where, mode, intent)
+    asked = { where = where, mode = mode, sprint = intent.sprint } return not shut[where], shut[where] and "door" or "moving" end }
+local Jogger = SC.OddballJogger
+local function tick(ms, zombies)
+    clock = clock + ms local threats = {} for _, z in ipairs(zombies or {}) do threats[#threats + 1] = { actor = z } end
+    local intent = Jogger.intentFor(denny, player, { threats = threats }, group)
+    local ok, reason = Jogger.update(denny, player, nil, intent, group) return intent.mode, reason, ok
+end
+local function heard(beat) local n = 0 for _, b in ipairs(denny.heard) do if b == beat then n = n + 1 end end return n end
+
+-- Meeting him.
+Jogger.pulse(group, player, clock) Jogger.pulse(group, player, clock + 100)
+check(group.met == 1 and heard("greet") == 1, "he says hello once")
+Jogger.pulse(group, player, clock + 7000) Jogger.pulse(group, player, clock + 9000) check(heard("thirsty") == 1, "and asks for water once")
+check(Jogger.canRecruit() == false and Jogger.avoidsZombieCombat() == true, "he runs alone and never fights")
+
+-- Laps: runs, never sprints, and stops to talk.
+check(select(2, tick(1000)) == "jogger_talks", "he stays to talk")
+player.x = 40 tick(1000) tick(7000) tick(1000) check(asked and asked.mode == "run" and not asked.sprint, "a lap is a run")
+asked = nil
+
+-- A zombie far away is nothing. One at 12 metres is enough.
+local zombie = { x = -19.5, y = 0.5, z = 0 }
+check(tick(1000, { zombie }) == "jogger_lap", "far away is far away")
+zombie.x = -11.5 check(tick(1000, { zombie }) == "jogger_flee" and asked.sprint == true and heard("flee") == 1, "he sprints early")
+check(asked.where:getRoom() == HOUSE, "into the house, out of sight")
+local spot = asked.where
+tick(500, { zombie }) check(asked.where == spot and heard("flee") == 1, "and sticks to it")
+denny.x, denny.y = spot.x, spot.y zombie.x = spot.x - 10 zombie.y = spot.y
+check(select(2, tick(500, { zombie })) == "jogger_hidden" and heard("hide") == 1, "he hides") tick(500, { zombie }) check(heard("hide") == 1, "quietly")
+zombie.x = spot.x - 2 tick(2000, { zombie }) check(asked.where ~= spot and asked.sprint, "found: off again, somewhere else")
+
+-- A shut door: another spot, not the same one for ever.
+local second = asked.where shut[second] = true tick(500, { zombie }) tick(2000, { zombie }) tick(2000, { zombie })
+check(asked.where ~= second, "a spot he can't reach is given up")
+local third = asked.where denny.x, denny.y = third.x, third.y
+
+-- Waits for quiet.
+check(tick(500) == "jogger_hide", "gone, but he stays") tick(20000) check(heard("out") == 0, "twenty seconds is not enough")
+zombie.x, zombie.y = third.x - 9, third.y tick(1000, { zombie }) tick(1000) tick(20000) check(heard("out") == 0, "a new one starts the count again")
+tick(15000) check(heard("out") == 1 and tick(500) == "jogger_lap", "then he comes out and runs on")
+
+-- News: what he saw, in metres.
+player.x, player.y = denny.x, denny.y + 2
+group.oddball.sawX, group.oddball.sawY, group.oddball.sawCount = player.x + 52, player.y, 7
+check(Jogger.action(group, "ask_news", player) and denny.last == "A whole crowd, about 50 metres east of here. I didn't wave.", "true news")
+group.oddball.sawX = nil Jogger.action(group, "ask_news", player) check(heard("nothing") == 1, "nothing seen, nothing told")
+
+-- Water.
+for _, kind in ipairs({ "Base.Whistle", "Base.GranolaBar", "Base.GranolaBar" }) do put(denny, kind) end
+local function offered(id) for _, o in ipairs(Jogger.menuOptions(group, player)) do if o.id == id then return o end end end
+check(offered("give_water").enabled == false and not Jogger.action(group, "give_water", player), "no bottle, no gift")
+put(player, "Base.WaterBottle") check(offered("give_water").enabled and Jogger.action(group, "give_water", player), "a bottle")
+check(count(player, "Base.WaterBottle") == 0 and count(denny, "Base.WaterBottle") == 1 and count(player, "Base.Whistle") == 1 and count(denny, "Base.Whistle") == 0, "moved once, whistle back")
+check(not offered("ask_home") and not Jogger.action(group, "ask_home", player), "home is not for strangers")
+put(player, "Base.WaterBottle") Jogger.action(group, "give_water", player) check(count(player, "Base.GranolaBar") == 1, "a bar for the second")
+put(player, "Base.WaterBottle") check(not offered("give_water") and not Jogger.action(group, "give_water", player) and count(player, "Base.WaterBottle") == 1, "two are enough")
+check(offered("ask_home") and Jogger.action(group, "ask_home", player) and heard("home") == 1 and not offered("ask_home"), "he tells it once")
+player.x = player.x + 30 check(#Jogger.menuOptions(group, player) == 0 and not Jogger.action(group, "ask_news", player), "not from far away")
+for key, value in pairs(group.oddball) do local kind = type(value) if key == "lines" then for _, n in pairs(value) do check(type(n) == "number", "saved counters") end
+    else check(kind == "string" or kind == "number" or kind == "boolean", "only plain values are saved: " .. key) end end
+print("JOGGER_PASS checks=" .. checks)

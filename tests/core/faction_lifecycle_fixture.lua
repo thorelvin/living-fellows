@@ -199,7 +199,7 @@ for _, name in ipairs({
     "OddballVelma", "OddballCorey", "OddballDwight", "OddballRoyce", "OddballMose",
     "OddballAmos", "OddballLester", "OddballVisitors", "OddballTupelo",
     "OddballAuxiliary", "OddballRivals", "OddballBledsoe", "OddballWerewolf",
-    "OddballSkeeter", "OddballMerle", "OddballCrabtree", "OddballJedediah",
+    "OddballSkeeter", "OddballJogger", "OddballMerle", "OddballCrabtree", "OddballJedediah",
     "OddballGideon", "OddballRenfro", "OddballGoatman", "OddballTolliver",
     "OddballSleeper", "OddballElmer", "OddballBigChris", "OddballTommy",
     "OddballExchange", "OddballGordon", "OddballMorton", "OddballMien",

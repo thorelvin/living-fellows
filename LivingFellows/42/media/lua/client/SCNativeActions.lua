@@ -970,6 +970,12 @@ local function flattenTargets(targets)
     return locations, firstX, firstY, firstZ
 end
 
+-- Companions run. Only someone who asks for it sprints, and never with a
+-- weapon ready. Limping and every other limit already turned "run" into "walk".
+local function sprints(mode, intent)
+    return mode == "run" and type(intent) == "table" and intent.sprint == true and intent.weaponReady ~= true
+end
+
 -- The owned native actor exposes a narrow wrapper that pairs
 -- PathFindBehavior2.pathToNearestTable() with the same player path-state setup
 -- used by pathToLocationF().  External Workshop providers may not expose it;
@@ -1046,7 +1052,7 @@ local function directPath(actor, target, mode, intent)
     local ready, readyReason = setWeaponReady(actor, false)
     if not ready then return false, readyReason end
     invoke(actor, "setRunning", mode == "run")
-    invoke(actor, "setSprinting", false)
+    invoke(actor, "setSprinting", sprints(mode, intent))
     invoke(actor, "setSneaking", mode == "sneak")
     local retainedOk, retained = invoke(behavior, "isTargetLocation", x, y, z)
     local activeOk, active = invoke(behavior, "shouldBeMoving")
@@ -1313,7 +1319,7 @@ local function directMove(actor, mode, dx, dy, intent)
     if waitingForTurn ~= nil then return waitingForTurn, turnReason end
     invoke(actor, "setForwardDirection", facingX, facingY)
     invoke(actor, "setRunning", mode == "run" and not tactical and intent.weaponReady ~= true)
-    invoke(actor, "setSprinting", false)
+    invoke(actor, "setSprinting", not tactical and sprints(mode, intent))
     invoke(actor, "setSneaking", effectiveMode == "sneak")
     invoke(actor, "setMoving", true)
     local moved, reason = invoke(actor, "MoveForward", distance, nx, ny,

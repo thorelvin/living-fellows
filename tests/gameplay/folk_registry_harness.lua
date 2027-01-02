@@ -6,7 +6,7 @@ for _, definition in ipairs(registry.locals.definitions) do
     registry.definitions[#registry.definitions + 1] = definition
 end
 table.sort(registry.definitions, function(left, right) return left.id < right.id end)
-assert(#registry.definitions == 82, "the frozen registry covers 82 definitions")
+assert(#registry.definitions == 83, "the frozen registry covers 83 definitions")
 
 local function escape(value)
     return (string.gsub(value, "[%%|{},=\r\n]", function(char)
@@ -47,7 +47,7 @@ registry.basics(registry)
 registry.sites(registry)
 registry.setup(registry)
 registry.debugSpawn(registry)
-assert(counts.debug == 164, "every definition must take both debug site probes")
+assert(counts.debug == 166, "every definition must take both debug site probes")
 table.sort(rows)
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "FOLK_REGISTRY_PASS definitions=" .. #registry.definitions .. " rows=" .. #rows

@@ -216,6 +216,7 @@ livingfellows/42/media/lua/client/scoddballrivals.lua
 livingfellows/42/media/lua/client/scoddballbledsoe.lua
 livingfellows/42/media/lua/client/scoddballwerewolf.lua
 livingfellows/42/media/lua/client/scoddballskeeter.lua
+livingfellows/42/media/lua/client/scoddballjogger.lua
 livingfellows/42/media/lua/client/scoddballmerle.lua
 livingfellows/42/media/lua/client/scoddballcrabtree.lua
 livingfellows/42/media/lua/client/scoddballjedediah.lua
