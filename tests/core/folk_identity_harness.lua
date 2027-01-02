@@ -72,8 +72,8 @@ end
 local speech = {}
 local oldDialogue = SC.Dialogue.say
 SC.Dialogue.say = function(actor, topic, _, _, options)
-    speech[#speech + 1] = { actor = actor, topic = topic, folk = options.folk }
-    return true, options.fallback
+    speech[#speech + 1] = { actor = actor, topic = topic, folk = options and options.folk }
+    return true, options and options.fallback
 end
 
 check(identity.known("duelist_clem_sutter") and not identity.known("hostile_fake")
@@ -195,6 +195,33 @@ check(doctrineOf(joinedActor) ~= "stealth" and recruitment.ask(run, fixture.play
 check(commands.issue(runRecord.id, "set_combat_doctrine", "ranged_support", fixture.player)
     and recruitment.decide(run, fixture.player, "join") and doctrineOf(runActor) == "ranged_support",
     "the player's order outlasts the trial")
+
+-- Blows: nothing in a melee, the end of a trial in a quiet moment, and a
+-- companion who leaves where somebody else would fight.
+local oldPlayer, oldClock = getPlayer, SC_TEST_CLOCK
+function getPlayer() return fixture.player end
+local function blow(actor) SC_TEST_CLOCK = SC_TEST_CLOCK + 4000 return factions.onWeaponHitCharacter(fixture.player, actor, nil, 0.1) end
+local stories, oldStory = {}, oddballs.storyAction
+oddballs.storyAction = function(id, action) stories[#stories + 1] = id .. ":" .. action return true end
+local hit, _, hitActor, hitRecord = newGroup("jogger_denny_ruckle", "denny-hit")
+recruitment.ask(hit, fixture.player, true) recruitment.startTrial(hit, fixture.player, true)
+hitRecord.runtime = { snapshot = { threatCount = 1 } } blow(hitActor)
+check(#stories == 0, "a stray swing beside a zombie is an accident")
+hitRecord.runtime = nil blow(hitActor)
+check(#stories == 1 and stories[1] == hit.id .. ":hurt" and (commands.peek(hitActor).care.playerStrikes or 0) == 0,
+    "on a trial run the story hears of the blow")
+local issued, oldIssue = {}, commands.issue
+commands.issue = function(id, command) issued[#issued + 1] = id .. ":" .. command return true end
+for _ = 1, 3 do blow(runActor) end
+check(#issued == 0 and #stories == 1, "a companion bears three")
+blow(runActor)
+check(#issued == 1 and issued[1] == runRecord.id .. ":dismiss" and commands.peek(runActor).care.playerHostile ~= true,
+    "then he leaves and never fights")
+for _ = 1, 4 do blow(joinedActor) end
+check(#issued == 1 and commands.peek(joinedActor).care.playerHostile == true, "others still fight back")
+commands.peek(joinedActor).care.playerHostile, commands.peek(joinedActor).care.playerStrikes = nil, nil
+commands.issue, oddballs.storyAction = oldIssue, oldStory
+getPlayer, SC_TEST_CLOCK = oldPlayer, oldClock
 
 local exported = commands.export(joinedActor)
 commands.reset(joinedActor)

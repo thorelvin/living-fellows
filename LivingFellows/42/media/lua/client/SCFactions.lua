@@ -2734,6 +2734,17 @@ local function noteCompanionHit(attacker, target, record)
             return true
         end
     end
+    -- Somebody gentle ends a trial run at the first real blow. Once they are
+    -- part of the group they bear as much as others do, but then they leave
+    -- where others would fight.
+    local gentle = SC.FolkIdentity and SC.FolkIdentity.neverHitsBack
+        and SC.FolkIdentity.neverHitsBack(state.folk)
+    if gentle and SC.FactionRecruitment and SC.Oddballs then
+        local origin = SC.FactionRecruitment.originForActor(record.id)
+        if origin and origin.status == "trial" then
+            return SC.Oddballs.storyAction(origin.factionId, "hurt", attacker, { target = target })
+        end
+    end
     if type(SC.Relationship.coolPlayerStrikes) == "function" then
         SC.Relationship.coolPlayerStrikes(state)
     end
@@ -2749,7 +2760,7 @@ local function noteCompanionHit(attacker, target, record)
     elseif hits == 3 then
         kind, topic = "player_hit_last_warning", "player_hit.last_warning"
     elseif hits >= 4 then
-        if U().nativeHealth(attacker) > PLAYER_CONFLICT_STOP_HEALTH then
+        if not gentle and U().nativeHealth(attacker) > PLAYER_CONFLICT_STOP_HEALTH then
             state.care.playerHostile = true
             kind, topic = "player_hit_hostile", "player_hit.hostile"
         else
@@ -2778,6 +2789,7 @@ local function noteCompanionHit(attacker, target, record)
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(target, topic)
     end
+    if gentle and hits >= 4 then SC.Commands.issue(record.id, "dismiss", nil, attacker) end
     return true
 end
 
