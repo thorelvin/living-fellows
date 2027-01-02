@@ -25,7 +25,7 @@ local function offer(id, action, goal)
     return offered
 end
 
--- Three choices that differ only in name and permission, so one helper makes
+-- Three choices that work the same way, so one helper makes
 -- them. The permissions come from Living Fellows: show the choice only then.
 local function choice(action, label, permission)
     assert(lf.interactions.define {

@@ -59,8 +59,8 @@ function LastNurseStory(info)
         -- Living Fellows asks this each time. Both must hold: set up, and promised.
         local function canRecruit() return open and saved.promised == true end
         local ok
-        -- Functions aren't saved. This file runs at every load, so this line connects the
-    -- rule again.
+        -- Functions aren't saved. This file runs at every load, so this line connects
+        -- the rule again.
         ok, why = lf.people.setCanRecruit(survivor.key, canRecruit)
         if not ok then return false, why end
         ok, why = lf.dialogue.define(definition)

@@ -54,7 +54,7 @@ local function note()
     })
 end
 
--- He asks to come along only after the player promised to help.
+-- The player can ask him along only after promising to help.
 local function canRecruit() return story.stage == "promised" end
 assert(lf.people.setCanRecruit(JACK, canRecruit))
 
